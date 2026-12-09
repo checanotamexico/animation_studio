@@ -1,0 +1,697 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
+
+export type WorkspaceRole =
+  | "PRODUCER_ADMIN"
+  | "CREATIVE_DIRECTOR"
+  | "WRITER"
+  | "CHARACTER_DESIGNER"
+  | "ANIMATOR_3D"
+  | "EDITOR"
+  | "QA_REVIEWER";
+
+export type MemberStatus = "ACTIVE" | "INVITED" | "SUSPENDED";
+
+export type ProjectStatus = "DRAFT" | "ACTIVE" | "PAUSED" | "ARCHIVED";
+
+export type EpisodeStatus =
+  | "DRAFT"
+  | "IN_PREP"
+  | "IN_PRODUCTION"
+  | "IN_REVIEW"
+  | "APPROVED"
+  | "EXPORTED";
+
+export type SceneStatus =
+  | "DRAFT"
+  | "READY_TO_GENERATE"
+  | "GENERATING"
+  | "IN_REVIEW"
+  | "CHANGES_REQUESTED"
+  | "APPROVED";
+
+export type AssetType = "CHARACTER" | "SET" | "PROP" | "AUDIO" | "RENDER";
+
+export type AssetStatus = "DRAFT" | "IN_REVIEW" | "APPROVED" | "OBSOLETE";
+
+export type GenerationTaskStatus =
+  | "QUEUED"
+  | "RUNNING"
+  | "COMPLETED"
+  | "FAILED"
+  | "CANCELLED";
+
+export type ReviewTargetType = "SCRIPT" | "ASSET" | "SCENE" | "EXPORT";
+
+export type ReviewDecision = "APPROVED" | "CHANGES_REQUESTED" | "REJECTED";
+
+export type Database = {
+  __InternalSupabase: {
+    PostgrestVersion: "12";
+  };
+  public: {
+    Tables: {
+      workspaces: {
+        Row: {
+          id: string;
+          name: string;
+          settings: Json;
+          plan: string;
+          created_at: string;
+          updated_at: string;
+          created_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          settings?: Json;
+          plan?: string;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          settings?: Json;
+          plan?: string;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Relationships: [];
+      };
+      workspace_members: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          user_id: string;
+          role: WorkspaceRole;
+          status: MemberStatus;
+          created_at: string;
+          updated_at: string;
+          created_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          user_id: string;
+          role: WorkspaceRole;
+          status?: MemberStatus;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          user_id?: string;
+          role?: WorkspaceRole;
+          status?: MemberStatus;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "workspace_members_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      projects: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          title: string;
+          format: string;
+          style: string;
+          creative_bible: Json;
+          status: ProjectStatus;
+          created_at: string;
+          updated_at: string;
+          created_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          title: string;
+          format: string;
+          style: string;
+          creative_bible?: Json;
+          status?: ProjectStatus;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          title?: string;
+          format?: string;
+          style?: string;
+          creative_bible?: Json;
+          status?: ProjectStatus;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "projects_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      episodes: {
+        Row: {
+          id: string;
+          project_id: string;
+          number: number;
+          title: string;
+          target_duration_sec: number | null;
+          due_date: string | null;
+          status: EpisodeStatus;
+          created_at: string;
+          updated_at: string;
+          created_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          number: number;
+          title: string;
+          target_duration_sec?: number | null;
+          due_date?: string | null;
+          status?: EpisodeStatus;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          number?: number;
+          title?: string;
+          target_duration_sec?: number | null;
+          due_date?: string | null;
+          status?: EpisodeStatus;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "episodes_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      scenes: {
+        Row: {
+          id: string;
+          episode_id: string;
+          order_index: number;
+          duration_sec: number | null;
+          description: string | null;
+          action: string | null;
+          dialogue: string | null;
+          status: SceneStatus;
+          created_at: string;
+          updated_at: string;
+          created_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          episode_id: string;
+          order_index: number;
+          duration_sec?: number | null;
+          description?: string | null;
+          action?: string | null;
+          dialogue?: string | null;
+          status?: SceneStatus;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          episode_id?: string;
+          order_index?: number;
+          duration_sec?: number | null;
+          description?: string | null;
+          action?: string | null;
+          dialogue?: string | null;
+          status?: SceneStatus;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "scenes_episode_id_fkey";
+            columns: ["episode_id"];
+            isOneToOne: false;
+            referencedRelation: "episodes";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      shots: {
+        Row: {
+          id: string;
+          scene_id: string;
+          shot_type: string;
+          camera_lens: string | null;
+          duration_sec: number | null;
+          framing: string | null;
+          created_at: string;
+          updated_at: string;
+          created_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          scene_id: string;
+          shot_type: string;
+          camera_lens?: string | null;
+          duration_sec?: number | null;
+          framing?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          scene_id?: string;
+          shot_type?: string;
+          camera_lens?: string | null;
+          duration_sec?: number | null;
+          framing?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "shots_scene_id_fkey";
+            columns: ["scene_id"];
+            isOneToOne: false;
+            referencedRelation: "scenes";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      characters: {
+        Row: {
+          id: string;
+          project_id: string;
+          name: string;
+          locked_traits: Json;
+          voice_config: Json;
+          created_at: string;
+          updated_at: string;
+          created_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          name: string;
+          locked_traits?: Json;
+          voice_config?: Json;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          name?: string;
+          locked_traits?: Json;
+          voice_config?: Json;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "characters_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      assets: {
+        Row: {
+          id: string;
+          project_id: string;
+          character_id: string | null;
+          type: AssetType;
+          uri: string;
+          format: string | null;
+          license_info: Json;
+          version_number: number;
+          is_approved: boolean;
+          status: AssetStatus;
+          created_at: string;
+          updated_at: string;
+          created_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          character_id?: string | null;
+          type: AssetType;
+          uri: string;
+          format?: string | null;
+          license_info?: Json;
+          version_number?: number;
+          is_approved?: boolean;
+          status?: AssetStatus;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          character_id?: string | null;
+          type?: AssetType;
+          uri?: string;
+          format?: string | null;
+          license_info?: Json;
+          version_number?: number;
+          is_approved?: boolean;
+          status?: AssetStatus;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "assets_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "assets_character_id_fkey";
+            columns: ["character_id"];
+            isOneToOne: false;
+            referencedRelation: "characters";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      scene_asset_links: {
+        Row: {
+          scene_id: string;
+          asset_id: string;
+          created_at: string;
+          updated_at: string;
+          created_by: string | null;
+        };
+        Insert: {
+          scene_id: string;
+          asset_id: string;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Update: {
+          scene_id?: string;
+          asset_id?: string;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "scene_asset_links_scene_id_fkey";
+            columns: ["scene_id"];
+            isOneToOne: false;
+            referencedRelation: "scenes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "scene_asset_links_asset_id_fkey";
+            columns: ["asset_id"];
+            isOneToOne: false;
+            referencedRelation: "assets";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      generation_tasks: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          scene_id: string | null;
+          asset_id: string | null;
+          provider: string;
+          model: string;
+          prompt: string;
+          parameters: Json;
+          status: GenerationTaskStatus;
+          progress: number;
+          result_uri: string | null;
+          error_message: string | null;
+          cost_amount: number | null;
+          cost_currency: string;
+          idempotency_key: string | null;
+          created_at: string;
+          updated_at: string;
+          created_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          scene_id?: string | null;
+          asset_id?: string | null;
+          provider: string;
+          model: string;
+          prompt: string;
+          parameters?: Json;
+          status?: GenerationTaskStatus;
+          progress?: number;
+          result_uri?: string | null;
+          error_message?: string | null;
+          cost_amount?: number | null;
+          cost_currency?: string;
+          idempotency_key?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          scene_id?: string | null;
+          asset_id?: string | null;
+          provider?: string;
+          model?: string;
+          prompt?: string;
+          parameters?: Json;
+          status?: GenerationTaskStatus;
+          progress?: number;
+          result_uri?: string | null;
+          error_message?: string | null;
+          cost_amount?: number | null;
+          cost_currency?: string;
+          idempotency_key?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "generation_tasks_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "generation_tasks_scene_id_fkey";
+            columns: ["scene_id"];
+            isOneToOne: false;
+            referencedRelation: "scenes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "generation_tasks_asset_id_fkey";
+            columns: ["asset_id"];
+            isOneToOne: false;
+            referencedRelation: "assets";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      reviews: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          target_type: ReviewTargetType;
+          target_id: string;
+          reviewer_id: string;
+          decision: ReviewDecision;
+          comments: string | null;
+          created_at: string;
+          updated_at: string;
+          created_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          target_type: ReviewTargetType;
+          target_id: string;
+          reviewer_id: string;
+          decision: ReviewDecision;
+          comments?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          target_type?: ReviewTargetType;
+          target_id?: string;
+          reviewer_id?: string;
+          decision?: ReviewDecision;
+          comments?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "reviews_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      audit_logs: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          user_id: string | null;
+          action: string;
+          entity_type: string;
+          entity_id: string;
+          metadata: Json;
+          created_at: string;
+          updated_at: string;
+          created_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          user_id?: string | null;
+          action: string;
+          entity_type: string;
+          entity_id: string;
+          metadata?: Json;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          user_id?: string | null;
+          action?: string;
+          entity_type?: string;
+          entity_id?: string;
+          metadata?: Json;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "audit_logs_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+    };
+    Views: Record<string, never>;
+    Functions: {
+      is_active_workspace_member: {
+        Args: { p_workspace_id: string };
+        Returns: boolean;
+      };
+      has_workspace_role: {
+        Args: { p_workspace_id: string; p_roles: WorkspaceRole[] };
+        Returns: boolean;
+      };
+      project_workspace_id: {
+        Args: { p_project_id: string };
+        Returns: string;
+      };
+      episode_workspace_id: {
+        Args: { p_episode_id: string };
+        Returns: string;
+      };
+      scene_workspace_id: {
+        Args: { p_scene_id: string };
+        Returns: string;
+      };
+      asset_workspace_id: {
+        Args: { p_asset_id: string };
+        Returns: string;
+      };
+      create_workspace_with_admin: {
+        Args: {
+          p_name: string;
+          p_plan?: string;
+          p_settings?: Json;
+        };
+        Returns: Database["public"]["Tables"]["workspaces"]["Row"];
+      };
+    };
+    Enums: {
+      workspace_role: WorkspaceRole;
+      member_status: MemberStatus;
+      project_status: ProjectStatus;
+      episode_status: EpisodeStatus;
+      scene_status: SceneStatus;
+      asset_type: AssetType;
+      asset_status: AssetStatus;
+      generation_task_status: GenerationTaskStatus;
+      review_target_type: ReviewTargetType;
+      review_decision: ReviewDecision;
+    };
+    CompositeTypes: Record<string, never>;
+  };
+};
+
+export type Tables<T extends keyof Database["public"]["Tables"]> =
+  Database["public"]["Tables"][T]["Row"];
+export type TablesInsert<T extends keyof Database["public"]["Tables"]> =
+  Database["public"]["Tables"][T]["Insert"];
+export type TablesUpdate<T extends keyof Database["public"]["Tables"]> =
+  Database["public"]["Tables"][T]["Update"];
