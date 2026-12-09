@@ -6,6 +6,7 @@ import {
   Clapperboard,
   Film,
   Lock,
+  Send,
   ShieldAlert,
   Sparkles,
 } from "lucide-react";
@@ -211,6 +212,14 @@ export default async function ProjectsPage() {
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
                               Revisión
+                            </Link>
+                          </Button>
+                          <Button asChild variant="outline" size="sm">
+                            <Link
+                              href={`/dashboard/projects/${project.id}/export`}
+                            >
+                              <Send className="h-3.5 w-3.5" />
+                              Exportar
                             </Link>
                           </Button>
                         </div>

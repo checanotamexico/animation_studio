@@ -41,6 +41,9 @@ export type AuditAction =
   | "SCENE_REVIEW_COMMENTED"
   | "REVIEW_DEFECT_RESOLVED"
   | "EPISODE_APPROVED"
+  | "EXPORT_CREATED"
+  | "EXPORT_APPROVED"
+  | "EXPORT_COMPLETED"
   | (string & {});
 
 export type AuditEntityType =
@@ -57,6 +60,7 @@ export type AuditEntityType =
   | "generation_task"
   | "prompt_template"
   | "review"
+  | "export"
   | (string & {});
 
 export interface LogAuditEventParams {

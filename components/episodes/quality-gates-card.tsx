@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertOctagon,
+  ArrowRight,
   CheckCircle2,
   Loader2,
   Lock,
@@ -108,10 +109,18 @@ export function QualityGatesCard({
             </Badge>
 
             {isAlreadyApproved ? (
-              <Badge variant="success" className="font-mono text-xs">
-                <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-                EPISODIO {episodeStatus}
-              </Badge>
+              <div className="flex items-center gap-2">
+                <Badge variant="success" className="font-mono text-xs">
+                  <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+                  EPISODIO {episodeStatus}
+                </Badge>
+                <Button asChild size="sm" variant="outline">
+                  <Link href={`/dashboard/projects/${projectId}/export`}>
+                    Ir a Exportación
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </Button>
+              </div>
             ) : (
               <Button
                 type="button"

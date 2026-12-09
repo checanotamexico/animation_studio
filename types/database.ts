@@ -69,6 +69,13 @@ export type ReviewDecision =
 
 export type ReviewSeverity = "INFO" | "MINOR" | "CRITICAL";
 
+export type ExportStatus =
+  | "PENDING"
+  | "PROCESSING"
+  | "VALIDATING"
+  | "APPROVED"
+  | "FAILED";
+
 export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "12";
@@ -770,6 +777,94 @@ export type Database = {
           },
         ];
       };
+      exports: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          project_id: string;
+          episode_id: string;
+          version_number: number;
+          preset: string;
+          format: string;
+          resolution: string;
+          destination: string;
+          status: ExportStatus;
+          master_uri: string | null;
+          bundle_uri: string | null;
+          duration_sec: number;
+          metadata: Json;
+          approved_by: string | null;
+          approved_at: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          project_id: string;
+          episode_id: string;
+          version_number?: number;
+          preset: string;
+          format: string;
+          resolution: string;
+          destination?: string;
+          status?: ExportStatus;
+          master_uri?: string | null;
+          bundle_uri?: string | null;
+          duration_sec?: number;
+          metadata?: Json;
+          approved_by?: string | null;
+          approved_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          project_id?: string;
+          episode_id?: string;
+          version_number?: number;
+          preset?: string;
+          format?: string;
+          resolution?: string;
+          destination?: string;
+          status?: ExportStatus;
+          master_uri?: string | null;
+          bundle_uri?: string | null;
+          duration_sec?: number;
+          metadata?: Json;
+          approved_by?: string | null;
+          approved_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "exports_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "exports_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "exports_episode_id_fkey";
+            columns: ["episode_id"];
+            isOneToOne: false;
+            referencedRelation: "episodes";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       audit_logs: {
         Row: {
           id: string;
@@ -875,6 +970,7 @@ export type Database = {
       review_target_type: ReviewTargetType;
       review_decision: ReviewDecision;
       review_severity: ReviewSeverity;
+      export_status: ExportStatus;
     };
     CompositeTypes: Record<string, never>;
   };

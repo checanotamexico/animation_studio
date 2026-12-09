@@ -47,10 +47,6 @@ interface SidebarProps {
   role: WorkspaceRole;
 }
 
-const UPCOMING_NAV_ITEMS = [
-  { label: "Exportación", icon: Send },
-];
-
 export function DashboardSidebar({
   activeWorkspaceId,
   workspaces,
@@ -79,6 +75,9 @@ export function DashboardSidebar({
   const reviewHref = activeProject
     ? `/dashboard/projects/${activeProject.id}/review`
     : "/dashboard/review";
+  const exportHref = activeProject
+    ? `/dashboard/projects/${activeProject.id}/export`
+    : "/dashboard/export";
 
   const isOverviewActive = pathname === "/dashboard";
   const isProjectsActive = pathname === "/dashboard/projects";
@@ -96,6 +95,10 @@ export function DashboardSidebar({
     pathname === "/dashboard/review" ||
     pathname.startsWith("/dashboard/review/") ||
     /^\/dashboard\/projects\/[^/]+\/review(\/|$)/.test(pathname);
+  const isExportActive =
+    pathname === "/dashboard/export" ||
+    pathname.startsWith("/dashboard/export/") ||
+    /^\/dashboard\/projects\/[^/]+\/export(\/|$)/.test(pathname);
 
   function handleWorkspaceChange(nextWorkspaceId: string) {
     if (nextWorkspaceId === activeWorkspaceId) return;
@@ -115,6 +118,8 @@ export function DashboardSidebar({
       router.push(`/dashboard/projects/${nextProjectId}/production`);
     } else if (isReviewActive) {
       router.push(`/dashboard/projects/${nextProjectId}/review`);
+    } else if (isExportActive) {
+      router.push(`/dashboard/projects/${nextProjectId}/export`);
     } else {
       router.push(`/dashboard/projects/${nextProjectId}/episodes`);
     }
@@ -139,7 +144,7 @@ export function DashboardSidebar({
             AI Animation Studio
           </p>
           <p className="text-[11px] font-mono text-muted-foreground">
-            MVP · Fase 4
+            MVP · v1.0 Completo
           </p>
         </div>
       </div>
@@ -211,7 +216,7 @@ export function DashboardSidebar({
 
         <div className="space-y-2">
           <p className="px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Producción y QA (Fases 2-4)
+            Pipeline Completo
           </p>
 
           {projects.length > 0 && activeProject && (
@@ -260,34 +265,11 @@ export function DashboardSidebar({
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>Revisión</span>
             </Link>
+            <Link href={exportHref} className={navLinkClass(isExportActive)}>
+              <Send className="h-4 w-4 shrink-0" />
+              <span>Exportación</span>
+            </Link>
           </div>
-        </div>
-
-        <div className="space-y-1">
-          <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Pipeline (Fase 5)
-          </p>
-          {UPCOMING_NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <div
-                key={item.label}
-                aria-disabled="true"
-                className="flex items-center justify-between rounded-lg px-3 py-2 text-sm text-muted-foreground/55 select-none cursor-not-allowed"
-              >
-                <span className="flex items-center gap-2.5">
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.label}</span>
-                </span>
-                <Badge
-                  variant="outline"
-                  className="border-border/60 text-[10px] text-muted-foreground/70"
-                >
-                  Próximamente
-                </Badge>
-              </div>
-            );
-          })}
         </div>
       </nav>
 

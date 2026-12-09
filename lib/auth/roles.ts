@@ -52,6 +52,12 @@ export const REVIEW_DECISION_ROLES: readonly WorkspaceRole[] = [
   "QA_REVIEWER",
 ] as const;
 
+export const EXPORT_ROLES: readonly WorkspaceRole[] = [
+  "PRODUCER_ADMIN",
+  "CREATIVE_DIRECTOR",
+  "EDITOR",
+] as const;
+
 export const ROLE_LABELS: Record<WorkspaceRole, string> = {
   PRODUCER_ADMIN: "Producer Admin",
   CREATIVE_DIRECTOR: "Creative Director",
@@ -92,4 +98,8 @@ export function canRunGeneration(role: WorkspaceRole): boolean {
 
 export function canMakeReviewDecisions(role: WorkspaceRole): boolean {
   return REVIEW_DECISION_ROLES.includes(role);
+}
+
+export function canManageExports(role: WorkspaceRole): boolean {
+  return EXPORT_ROLES.includes(role);
 }
