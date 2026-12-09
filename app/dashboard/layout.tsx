@@ -4,6 +4,7 @@ import {
   getActiveWorkspaceContext,
   getUserActiveMemberships,
 } from "@/lib/auth/permissions";
+import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,14 @@ export default async function DashboardLayout({
     redirect("/onboarding");
   }
 
+  const supabase = await createClient();
+  const { data: projectRows } = await supabase
+    .from("projects")
+    .select("id, title, status")
+    .eq("workspace_id", context.activeWorkspace.id)
+    .neq("status", "ARCHIVED")
+    .order("created_at", { ascending: false });
+
   const workspaceOptions = context.memberships.map((m) => ({
     id: m.workspace.id,
     name: m.workspace.name,
@@ -38,11 +47,18 @@ export default async function DashboardLayout({
     role: m.role,
   }));
 
+  const projects = (projectRows ?? []).map((p) => ({
+    id: p.id,
+    title: p.title,
+    status: p.status,
+  }));
+
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <DashboardSidebar
         activeWorkspaceId={context.activeWorkspace.id}
         workspaces={workspaceOptions}
+        projects={projects}
         userEmail={context.user.email ?? "usuario"}
         role={context.role}
       />

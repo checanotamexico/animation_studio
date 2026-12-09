@@ -39,6 +39,8 @@ export type AssetType = "CHARACTER" | "SET" | "PROP" | "AUDIO" | "RENDER";
 
 export type AssetStatus = "DRAFT" | "IN_REVIEW" | "APPROVED" | "OBSOLETE";
 
+export type ScriptStatus = "DRAFT" | "IN_REVIEW" | "APPROVED" | "OBSOLETE";
+
 export type GenerationTaskStatus =
   | "QUEUED"
   | "RUNNING"
@@ -182,6 +184,7 @@ export type Database = {
           title: string;
           target_duration_sec: number | null;
           due_date: string | null;
+          creative_brief: Json;
           status: EpisodeStatus;
           created_at: string;
           updated_at: string;
@@ -194,6 +197,7 @@ export type Database = {
           title: string;
           target_duration_sec?: number | null;
           due_date?: string | null;
+          creative_brief?: Json;
           status?: EpisodeStatus;
           created_at?: string;
           updated_at?: string;
@@ -206,6 +210,7 @@ export type Database = {
           title?: string;
           target_duration_sec?: number | null;
           due_date?: string | null;
+          creative_brief?: Json;
           status?: EpisodeStatus;
           created_at?: string;
           updated_at?: string;
@@ -217,6 +222,50 @@ export type Database = {
             columns: ["project_id"];
             isOneToOne: false;
             referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      scripts: {
+        Row: {
+          id: string;
+          episode_id: string;
+          version_number: number;
+          title: string;
+          content: string;
+          status: ScriptStatus;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          episode_id: string;
+          version_number?: number;
+          title: string;
+          content?: string;
+          status?: ScriptStatus;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          episode_id?: string;
+          version_number?: number;
+          title?: string;
+          content?: string;
+          status?: ScriptStatus;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "scripts_episode_id_fkey";
+            columns: ["episode_id"];
+            isOneToOne: false;
+            referencedRelation: "episodes";
             referencedColumns: ["id"];
           },
         ];
@@ -361,6 +410,8 @@ export type Database = {
           id: string;
           project_id: string;
           character_id: string | null;
+          asset_group_id: string;
+          name: string;
           type: AssetType;
           uri: string;
           format: string | null;
@@ -376,6 +427,8 @@ export type Database = {
           id?: string;
           project_id: string;
           character_id?: string | null;
+          asset_group_id?: string;
+          name?: string;
           type: AssetType;
           uri: string;
           format?: string | null;
@@ -391,6 +444,8 @@ export type Database = {
           id?: string;
           project_id?: string;
           character_id?: string | null;
+          asset_group_id?: string;
+          name?: string;
           type?: AssetType;
           uri?: string;
           format?: string | null;
@@ -664,6 +719,10 @@ export type Database = {
         Args: { p_asset_id: string };
         Returns: string;
       };
+      storage_object_workspace_id: {
+        Args: { p_object_name: string };
+        Returns: string | null;
+      };
       create_workspace_with_admin: {
         Args: {
           p_name: string;
@@ -681,6 +740,7 @@ export type Database = {
       scene_status: SceneStatus;
       asset_type: AssetType;
       asset_status: AssetStatus;
+      script_status: ScriptStatus;
       generation_task_status: GenerationTaskStatus;
       review_target_type: ReviewTargetType;
       review_decision: ReviewDecision;

@@ -28,7 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ROLE_LABELS } from "@/lib/auth/roles";
-import type { WorkspaceRole } from "@/types/database";
+import type { ProjectStatus, WorkspaceRole } from "@/types/database";
 
 interface SidebarProps {
   activeWorkspaceId: string;
@@ -38,23 +38,16 @@ interface SidebarProps {
     plan: string;
     role: WorkspaceRole;
   }>;
+  projects: Array<{
+    id: string;
+    title: string;
+    status: ProjectStatus;
+  }>;
   userEmail: string;
   role: WorkspaceRole;
 }
 
-const ACTIVE_NAV_ITEMS = [
-  { href: "/dashboard", label: "Resumen", icon: LayoutDashboard, exact: true },
-  {
-    href: "/dashboard/projects",
-    label: "Proyectos",
-    icon: FolderKanban,
-    exact: false,
-  },
-];
-
 const UPCOMING_NAV_ITEMS = [
-  { label: "Episodios", icon: Film },
-  { label: "Activos", icon: Box },
   { label: "Producción", icon: Sparkles },
   { label: "Revisión", icon: CheckCircle2 },
   { label: "Exportación", icon: Send },
@@ -63,6 +56,7 @@ const UPCOMING_NAV_ITEMS = [
 export function DashboardSidebar({
   activeWorkspaceId,
   workspaces,
+  projects,
   userEmail,
   role,
 }: SidebarProps) {
@@ -70,15 +64,52 @@ export function DashboardSidebar({
   const router = useRouter();
   const [isSwitching, startTransition] = useTransition();
 
+  const projectMatch = pathname.match(/^\/dashboard\/projects\/([^/]+)/);
+  const urlProjectId = projectMatch?.[1];
+  const activeProject =
+    projects.find((p) => p.id === urlProjectId) ?? projects[0] ?? null;
+
+  const episodesHref = activeProject
+    ? `/dashboard/projects/${activeProject.id}/episodes`
+    : "/dashboard/episodes";
+  const assetsHref = activeProject
+    ? `/dashboard/projects/${activeProject.id}/assets`
+    : "/dashboard/assets";
+
+  const isOverviewActive = pathname === "/dashboard";
+  const isProjectsActive = pathname === "/dashboard/projects";
+  const isEpisodesActive =
+    pathname === "/dashboard/episodes" ||
+    /^\/dashboard\/projects\/[^/]+\/episodes(\/|$)/.test(pathname);
+  const isAssetsActive =
+    pathname === "/dashboard/assets" ||
+    /^\/dashboard\/projects\/[^/]+\/assets(\/|$)/.test(pathname);
+
   function handleWorkspaceChange(nextWorkspaceId: string) {
     if (nextWorkspaceId === activeWorkspaceId) return;
     startTransition(async () => {
       const result = await switchWorkspaceAction(nextWorkspaceId);
       if (!result.error) {
+        router.push("/dashboard");
         router.refresh();
       }
     });
   }
+
+  function handleProjectSwitch(nextProjectId: string) {
+    if (isAssetsActive) {
+      router.push(`/dashboard/projects/${nextProjectId}/assets`);
+    } else {
+      router.push(`/dashboard/projects/${nextProjectId}/episodes`);
+    }
+  }
+
+  const navLinkClass = (active: boolean) =>
+    `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+      active
+        ? "bg-primary/15 text-indigo-200 ring-1 ring-primary/30"
+        : "text-muted-foreground hover:bg-accent hover:text-foreground"
+    }`;
 
   return (
     <aside className="flex w-full shrink-0 flex-col border-b border-border bg-card/80 md:h-screen md:sticky md:top-0 md:w-72 md:border-b-0 md:border-r">
@@ -92,7 +123,7 @@ export function DashboardSidebar({
             AI Animation Studio
           </p>
           <p className="text-[11px] font-mono text-muted-foreground">
-            MVP · Fase 1
+            MVP · Fase 2
           </p>
         </div>
       </div>
@@ -149,32 +180,65 @@ export function DashboardSidebar({
           <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             Estudio
           </p>
-          {ACTIVE_NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = item.exact
-              ? pathname === item.href
-              : pathname === item.href || pathname.startsWith(`${item.href}/`);
+          <Link href="/dashboard" className={navLinkClass(isOverviewActive)}>
+            <LayoutDashboard className="h-4 w-4 shrink-0" />
+            <span>Resumen</span>
+          </Link>
+          <Link
+            href="/dashboard/projects"
+            className={navLinkClass(isProjectsActive)}
+          >
+            <FolderKanban className="h-4 w-4 shrink-0" />
+            <span>Proyectos</span>
+          </Link>
+        </div>
 
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                  isActive
-                    ? "bg-primary/15 text-indigo-200 ring-1 ring-primary/30"
-                    : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                }`}
+        <div className="space-y-2">
+          <p className="px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Preproducción (Fase 2)
+          </p>
+
+          {projects.length > 0 && activeProject && (
+            <div className="px-1">
+              <Select
+                value={activeProject.id}
+                onValueChange={handleProjectSwitch}
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
+                <SelectTrigger
+                  aria-label="Proyecto activo en navegación"
+                  className="h-8 text-xs bg-background/70"
+                >
+                  <SelectValue placeholder="Selecciona proyecto" />
+                </SelectTrigger>
+                <SelectContent>
+                  {projects.map((project) => (
+                    <SelectItem key={project.id} value={project.id}>
+                      {project.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          <div className="space-y-1">
+            <Link
+              href={episodesHref}
+              className={navLinkClass(isEpisodesActive)}
+            >
+              <Film className="h-4 w-4 shrink-0" />
+              <span>Episodios</span>
+            </Link>
+            <Link href={assetsHref} className={navLinkClass(isAssetsActive)}>
+              <Box className="h-4 w-4 shrink-0" />
+              <span>Activos</span>
+            </Link>
+          </div>
         </div>
 
         <div className="space-y-1">
           <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Pipeline (Fase 2+)
+            Pipeline (Fase 3+)
           </p>
           {UPCOMING_NAV_ITEMS.map((item) => {
             const Icon = item.icon;

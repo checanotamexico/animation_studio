@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import {
   Activity,
   ArrowRight,
+  Box,
+  Film,
   FolderKanban,
   ShieldCheck,
   Sparkles,
@@ -17,6 +19,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  canApproveContent,
   canManageProjects,
   getActiveWorkspaceContext,
   ROLE_LABELS,
@@ -36,22 +39,48 @@ export default async function DashboardOverviewPage() {
   const [projectsResult, auditResult] = await Promise.all([
     supabase
       .from("projects")
-      .select("id, status")
-      .eq("workspace_id", context.activeWorkspace.id),
+      .select("id, title, status")
+      .eq("workspace_id", context.activeWorkspace.id)
+      .order("created_at", { ascending: false }),
     supabase
       .from("audit_logs")
       .select("id, action, entity_type, entity_id, metadata, created_at")
       .eq("workspace_id", context.activeWorkspace.id)
       .order("created_at", { ascending: false })
-      .limit(6),
+      .limit(8),
   ]);
 
   const projects = projectsResult.data ?? [];
   const auditLogs = auditResult.data ?? [];
+  const projectIds = projects.map((p) => p.id);
+
+  let episodesCount = 0;
+  let approvedAssetsCount = 0;
+  let totalAssetsCount = 0;
+
+  if (projectIds.length > 0) {
+    const [episodesRes, assetsRes] = await Promise.all([
+      supabase
+        .from("episodes")
+        .select("id", { count: "exact", head: true })
+        .in("project_id", projectIds),
+      supabase
+        .from("assets")
+        .select("id, status")
+        .in("project_id", projectIds),
+    ]);
+
+    episodesCount = episodesRes.count ?? 0;
+    const assetsList = assetsRes.data ?? [];
+    totalAssetsCount = assetsList.length;
+    approvedAssetsCount = assetsList.filter((a) => a.status === "APPROVED").length;
+  }
 
   const activeCount = projects.filter((p) => p.status === "ACTIVE").length;
   const draftCount = projects.filter((p) => p.status === "DRAFT").length;
   const isAdmin = canManageProjects(context.role);
+  const canApprove = canApproveContent(context.role);
+  const firstProject = projects[0] ?? null;
 
   return (
     <div className="space-y-8">
@@ -64,31 +93,49 @@ export default async function DashboardOverviewPage() {
             {context.activeWorkspace.name}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Cimientos de Fase 1 activos: aislamiento RLS, control RBAC y
-            auditoría inmutable.
+            Fase 2 activa: gestión de episodios, guiones versionados, desglose
+            de escenas y biblioteca de activos con bloqueo FR-011.
           </p>
         </div>
-        <Button asChild>
-          <Link href="/dashboard/projects">
-            Gestionar proyectos
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {firstProject && (
+            <>
+              <Button asChild variant="outline">
+                <Link href={`/dashboard/projects/${firstProject.id}/episodes`}>
+                  <Film className="h-4 w-4" />
+                  Episodios
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link href={`/dashboard/projects/${firstProject.id}/assets`}>
+                  <Box className="h-4 w-4" />
+                  Activos
+                </Link>
+              </Button>
+            </>
+          )}
+          <Button asChild>
+            <Link href="/dashboard/projects">
+              Gestionar proyectos
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {/* KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Total de Proyectos
+              Proyectos
             </CardTitle>
             <FolderKanban className="h-4 w-4 text-indigo-400" />
           </CardHeader>
           <CardContent>
             <p className="text-3xl font-bold">{projects.length}</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              {activeCount} activos · {draftCount} en borrador
+              {activeCount} activos · {draftCount} borrador
             </p>
           </CardContent>
         </Card>
@@ -96,31 +143,48 @@ export default async function DashboardOverviewPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Rol &amp; Permisos (RBAC)
+              Episodios
             </CardTitle>
-            <ShieldCheck className="h-4 w-4 text-emerald-400" />
+            <Film className="h-4 w-4 text-sky-400" />
+          </CardHeader>
+          <CardContent>
+            <p className="text-3xl font-bold">{episodesCount}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Con brief creativo, guion y escenas
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Activos Aprobados
+            </CardTitle>
+            <Box className="h-4 w-4 text-emerald-400" />
+          </CardHeader>
+          <CardContent>
+            <p className="text-3xl font-bold">{approvedAssetsCount}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              de {totalAssetsCount} versiones en <code className="font-mono">studio-assets</code>
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Rol &amp; Permisos
+            </CardTitle>
+            <ShieldCheck className="h-4 w-4 text-amber-400" />
           </CardHeader>
           <CardContent>
             <p className="text-lg font-semibold">{ROLE_LABELS[context.role]}</p>
             <p className="mt-1 text-xs text-muted-foreground">
               {isAdmin
-                ? "Puede crear, actualizar y archivar proyectos"
-                : "Acceso de lectura a proyectos (solo PRODUCER_ADMIN edita)"}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Eventos de Auditoría
-            </CardTitle>
-            <Activity className="h-4 w-4 text-amber-400" />
-          </CardHeader>
-          <CardContent>
-            <p className="text-3xl font-bold">{auditLogs.length}</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Últimos eventos registrados en <code className="font-mono">audit_logs</code>
+                ? "Control total + aprobaciones FR-011"
+                : canApprove
+                  ? "Puede aprobar guiones y activos"
+                  : "Permisos según rol de producción"}
             </p>
           </CardContent>
         </Card>
@@ -130,12 +194,13 @@ export default async function DashboardOverviewPage() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
-            <CardTitle className="text-base">
+            <CardTitle className="text-base flex items-center gap-2">
+              <Activity className="h-4 w-4 text-indigo-400" />
               Actividad reciente de auditoría
             </CardTitle>
             <CardDescription>
-              Registro automático de creación de workspaces, proyectos y cambios
-              de estado.
+              Trazabilidad inmutable de proyectos, episodios, guiones, escenas,
+              activos y aprobaciones.
             </CardDescription>
           </div>
           <Badge variant="outline" className="font-mono">

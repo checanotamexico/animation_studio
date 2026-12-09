@@ -4,6 +4,39 @@ export const PROJECT_MANAGEMENT_ROLES: readonly WorkspaceRole[] = [
   "PRODUCER_ADMIN",
 ] as const;
 
+export const APPROVAL_ROLES: readonly WorkspaceRole[] = [
+  "PRODUCER_ADMIN",
+  "CREATIVE_DIRECTOR",
+] as const;
+
+export const EPISODE_MANAGEMENT_ROLES: readonly WorkspaceRole[] = [
+  "PRODUCER_ADMIN",
+  "CREATIVE_DIRECTOR",
+  "WRITER",
+] as const;
+
+export const SCRIPT_EDIT_ROLES: readonly WorkspaceRole[] = [
+  "PRODUCER_ADMIN",
+  "CREATIVE_DIRECTOR",
+  "WRITER",
+] as const;
+
+export const SCENE_EDIT_ROLES: readonly WorkspaceRole[] = [
+  "PRODUCER_ADMIN",
+  "CREATIVE_DIRECTOR",
+  "WRITER",
+  "ANIMATOR_3D",
+  "EDITOR",
+] as const;
+
+export const ASSET_EDIT_ROLES: readonly WorkspaceRole[] = [
+  "PRODUCER_ADMIN",
+  "CREATIVE_DIRECTOR",
+  "CHARACTER_DESIGNER",
+  "ANIMATOR_3D",
+  "EDITOR",
+] as const;
+
 export const ROLE_LABELS: Record<WorkspaceRole, string> = {
   PRODUCER_ADMIN: "Producer Admin",
   CREATIVE_DIRECTOR: "Creative Director",
@@ -16,4 +49,24 @@ export const ROLE_LABELS: Record<WorkspaceRole, string> = {
 
 export function canManageProjects(role: WorkspaceRole): boolean {
   return PROJECT_MANAGEMENT_ROLES.includes(role);
+}
+
+export function canApproveContent(role: WorkspaceRole): boolean {
+  return APPROVAL_ROLES.includes(role);
+}
+
+export function canManageEpisodes(role: WorkspaceRole): boolean {
+  return EPISODE_MANAGEMENT_ROLES.includes(role);
+}
+
+export function canEditScripts(role: WorkspaceRole): boolean {
+  return SCRIPT_EDIT_ROLES.includes(role);
+}
+
+export function canEditScenes(role: WorkspaceRole): boolean {
+  return SCENE_EDIT_ROLES.includes(role);
+}
+
+export function canManageAssets(role: WorkspaceRole): boolean {
+  return ASSET_EDIT_ROLES.includes(role);
 }

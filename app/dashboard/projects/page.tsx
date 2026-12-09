@@ -1,8 +1,10 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Clapperboard, Lock, ShieldAlert } from "lucide-react";
+import { Box, Clapperboard, Film, Lock, ShieldAlert } from "lucide-react";
 import { CreateProjectDialog } from "@/components/projects/create-project-dialog";
 import { ProjectStatusSelect } from "@/components/projects/project-status-select";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -125,6 +127,7 @@ export default async function ProjectsPage() {
                     <th className="pb-3 pr-4 font-medium">Estilo</th>
                     <th className="pb-3 pr-4 font-medium">Estado actual</th>
                     <th className="pb-3 pr-4 font-medium">Cambiar estado</th>
+                    <th className="pb-3 pr-4 font-medium">Preproducción</th>
                     <th className="pb-3 font-medium">Creado</th>
                   </tr>
                 </thead>
@@ -167,6 +170,26 @@ export default async function ProjectsPage() {
                             Solo lectura
                           </span>
                         )}
+                      </td>
+                      <td className="py-4 pr-4">
+                        <div className="flex items-center gap-2">
+                          <Button asChild variant="outline" size="sm">
+                            <Link
+                              href={`/dashboard/projects/${project.id}/episodes`}
+                            >
+                              <Film className="h-3.5 w-3.5" />
+                              Episodios
+                            </Link>
+                          </Button>
+                          <Button asChild variant="outline" size="sm">
+                            <Link
+                              href={`/dashboard/projects/${project.id}/assets`}
+                            >
+                              <Box className="h-3.5 w-3.5" />
+                              Activos
+                            </Link>
+                          </Button>
+                        </div>
                       </td>
                       <td className="py-4 font-mono text-xs text-muted-foreground">
                         {new Date(project.created_at).toLocaleDateString(

@@ -3,13 +3,37 @@ import type { User } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import {
+  APPROVAL_ROLES,
+  ASSET_EDIT_ROLES,
+  canApproveContent,
+  canEditScenes,
+  canEditScripts,
+  canManageAssets,
+  canManageEpisodes,
   canManageProjects,
+  EPISODE_MANAGEMENT_ROLES,
   PROJECT_MANAGEMENT_ROLES,
   ROLE_LABELS,
+  SCENE_EDIT_ROLES,
+  SCRIPT_EDIT_ROLES,
 } from "@/lib/auth/roles";
 import type { Database, Tables, WorkspaceRole } from "@/types/database";
 
-export { canManageProjects, PROJECT_MANAGEMENT_ROLES, ROLE_LABELS };
+export {
+  APPROVAL_ROLES,
+  ASSET_EDIT_ROLES,
+  canApproveContent,
+  canEditScenes,
+  canEditScripts,
+  canManageAssets,
+  canManageEpisodes,
+  canManageProjects,
+  EPISODE_MANAGEMENT_ROLES,
+  PROJECT_MANAGEMENT_ROLES,
+  ROLE_LABELS,
+  SCENE_EDIT_ROLES,
+  SCRIPT_EDIT_ROLES,
+};
 
 export const WORKSPACE_COOKIE_NAME = "aas_active_workspace_id";
 
@@ -45,6 +69,10 @@ export interface VerifiedRoleContext {
   user: User;
   workspaceId: string;
   role: WorkspaceRole;
+}
+
+export interface VerifiedProjectContext extends VerifiedRoleContext {
+  project: Tables<"projects">;
 }
 
 /**
@@ -203,4 +231,68 @@ export async function requireProjectManager(
   workspaceId: string,
 ): Promise<VerifiedRoleContext> {
   return requireWorkspaceRole(workspaceId, PROJECT_MANAGEMENT_ROLES);
+}
+
+/**
+ * Resuelve un proyecto verificando membresía ACTIVE en su workspace y,
+ * opcionalmente, restringiendo el rol permitido (RBAC Fase 2).
+ */
+export async function requireProjectAccess(
+  projectId: string,
+  allowedRoles?: readonly WorkspaceRole[],
+): Promise<VerifiedProjectContext> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    throw new AuthorizationError(
+      "Debes iniciar sesión para realizar esta acción.",
+      "UNAUTHENTICATED",
+    );
+  }
+
+  const { data: project, error: projectError } = await supabase
+    .from("projects")
+    .select("*")
+    .eq("id", projectId)
+    .maybeSingle();
+
+  if (projectError || !project) {
+    throw new AuthorizationError(
+      "Proyecto no encontrado o sin acceso en tu workspace.",
+      "NOT_MEMBER",
+    );
+  }
+
+  const { data: membership, error: memberError } = await supabase
+    .from("workspace_members")
+    .select("role, status")
+    .eq("workspace_id", project.workspace_id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (memberError || !membership || membership.status !== "ACTIVE") {
+    throw new AuthorizationError(
+      "No tienes una membresía activa en este workspace.",
+      "NOT_MEMBER",
+    );
+  }
+
+  if (allowedRoles && !allowedRoles.includes(membership.role)) {
+    throw new AuthorizationError(
+      `Permisos insuficientes. Se requiere uno de los roles: ${allowedRoles.join(", ")}.`,
+      "FORBIDDEN",
+    );
+  }
+
+  return {
+    supabase,
+    user,
+    workspaceId: project.workspace_id,
+    role: membership.role,
+    project,
+  };
 }
