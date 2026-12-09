@@ -33,12 +33,19 @@ export default async function DashboardLayout({
   }
 
   const supabase = await createClient();
-  const { data: projectRows } = await supabase
-    .from("projects")
-    .select("id, title, status")
-    .eq("workspace_id", context.activeWorkspace.id)
-    .neq("status", "ARCHIVED")
-    .order("created_at", { ascending: false });
+  const [{ data: projectRows }, { data: profile }] = await Promise.all([
+    supabase
+      .from("projects")
+      .select("id, title, status")
+      .eq("workspace_id", context.activeWorkspace.id)
+      .neq("status", "ARCHIVED")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("profiles")
+      .select("display_name")
+      .eq("user_id", context.user.id)
+      .maybeSingle(),
+  ]);
 
   const workspaceOptions = context.memberships.map((m) => ({
     id: m.workspace.id,
@@ -60,6 +67,7 @@ export default async function DashboardLayout({
         workspaces={workspaceOptions}
         projects={projects}
         userEmail={context.user.email ?? "usuario"}
+        displayName={profile?.display_name ?? null}
         role={context.role}
       />
       <main className="flex-1 overflow-x-hidden">

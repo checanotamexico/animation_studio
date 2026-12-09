@@ -23,11 +23,15 @@ const INITIAL_STATE: AuthActionState = {};
 export function AuthForm({
   envConfigured,
   initialError,
+  next,
+  initialMode = "signin",
 }: {
   envConfigured: boolean;
   initialError?: string;
+  next?: string;
+  initialMode?: "signin" | "signup";
 }) {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup">(initialMode);
   const [signInState, signInFormAction, signInPending] = useActionState(
     signInAction,
     INITIAL_STATE,
@@ -115,6 +119,7 @@ export function AuthForm({
           action={isSignIn ? signInFormAction : signUpFormAction}
           className="space-y-4"
         >
+          {next && <input type="hidden" name="next" value={next} />}
           <div className="space-y-2">
             <Label htmlFor="email">Correo electrónico</Label>
             <Input

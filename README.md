@@ -78,6 +78,8 @@ El seed crea el workspace **Estudio Demo** con el proyecto piloto *El Michinotic
 
 > `supabase db push` no aplica el seed. Nunca lo ejecutes contra un proyecto remoto.
 
+Para probar la administración de miembros, entra como `productor@studio.test` y ve a **Administración → Miembros**. El enlace de invitación se muestra en pantalla; el MVP no envía correos.
+
 ## Pruebas
 
 | Capa | Comando | Ubicación |
@@ -88,4 +90,5 @@ El seed crea el workspace **Estudio Demo** con el proyecto piloto *El Michinotic
 
 - Las pruebas pgTAP usan los helpers de `supabase/tests/database/00000-test-helpers.test.sql`. Por ejemplo, `tests.authenticate_as('qa@studio.test')` actúa como ese usuario bajo RLS.
 - Las pruebas E2E marcadas con `@supabase` se omiten si no se define `E2E_SUPABASE=1`.
+- `tests.create_user(email)` crea un usuario de prueba en `auth.users` (para invitaciones y perfiles).
 - La CI (`.github/workflows/ci.yml`) ejecuta en cada push: tipos, lint, pruebas unitarias, migraciones en limpio con `supabase db reset`, pgTAP y E2E contra Supabase local.

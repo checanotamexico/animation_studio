@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { displayNameFor, loadProfiles } from "@/lib/profiles";
 import type { Database, Tables } from "@/types/database";
 
 export interface ProviderPerformanceRow {
@@ -61,6 +62,8 @@ export interface OperationalDashboardMetrics {
     entity_type: string;
     entity_id: string;
     created_at: string;
+    /** Nombre visible de quien hizo la acción (WP-2.2). */
+    actor_name: string;
   }>;
 }
 
@@ -95,7 +98,7 @@ export async function loadOperationalDashboardMetrics(
         .eq("workspace_id", workspaceId),
       supabase
         .from("audit_logs")
-        .select("id, action, entity_type, entity_id, created_at")
+        .select("id, action, entity_type, entity_id, created_at, user_id")
         .eq("workspace_id", workspaceId)
         .order("created_at", { ascending: false })
         .limit(10),
@@ -107,7 +110,15 @@ export async function loadOperationalDashboardMetrics(
   const tasks = tasksRes.data ?? [];
   const reviews = reviewsRes.data ?? [];
   const exportsList = exportsRes.data ?? [];
-  const recentAuditLogs = auditRes.data ?? [];
+  const rawAuditLogs = auditRes.data ?? [];
+  const auditProfiles = await loadProfiles(
+    supabase,
+    rawAuditLogs.map((l) => l.user_id).filter((id): id is string => Boolean(id)),
+  );
+  const recentAuditLogs = rawAuditLogs.map(({ user_id, ...log }) => ({
+    ...log,
+    actor_name: displayNameFor(auditProfiles, user_id),
+  }));
 
   let episodes: Array<{
     id: string;

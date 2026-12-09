@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { logAuditEvent } from "@/lib/audit";
+import { displayNameFor, loadProfiles } from "@/lib/profiles";
 import {
   APPROVAL_ROLES,
   AuthorizationError,
@@ -290,6 +291,11 @@ export async function createEpisodeExportAction(input: {
       0,
     );
 
+    const reviewerProfiles = await loadProfiles(
+      supabase,
+      approvals.map((r) => r.reviewer_id),
+    );
+
     const assembledTimeline = scenes.map((sc) => {
       const sceneShots = shots.filter((sh) => sh.scene_id === sc.id);
       const sceneTasks = tasks.filter((t) => t.scene_id === sc.id);
@@ -349,6 +355,7 @@ export async function createEpisodeExportAction(input: {
           ? {
               review_id: approval.id,
               reviewer_id: approval.reviewer_id,
+              reviewer_name: displayNameFor(reviewerProfiles, approval.reviewer_id),
               approved_at: approval.created_at,
               comments: approval.comments,
             }

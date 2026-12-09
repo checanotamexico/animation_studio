@@ -7,7 +7,8 @@
 -- lo uses contra un proyecto remoto.
 --
 -- Crea:
---   * 7 usuarios del workspace demo (uno por rol) + 1 usuario externo
+--   * 7 usuarios del workspace demo (uno por rol) + 1 usuario externo, con
+--     nombre visible en `profiles` (lo crea el trigger de auth.users)
 --     (contraseña de todos: Studio-Demo-2026!)
 --   * Workspace "Estudio Demo" y workspace "Estudio Externo" (aislamiento)
 --   * Proyecto piloto "El Michinoticiero", episodio 1 con brief, 3 escenas
@@ -20,16 +21,16 @@
 -- -----------------------------------------------------------------------------
 -- 1. Usuarios (auth.users + auth.identities)
 -- -----------------------------------------------------------------------------
-WITH seed_users(id, email) AS (
+WITH seed_users(id, email, full_name) AS (
   VALUES
-    ('00000000-0000-4000-a000-000000000001'::uuid, 'productor@studio.test'),
-    ('00000000-0000-4000-a000-000000000002'::uuid, 'director@studio.test'),
-    ('00000000-0000-4000-a000-000000000003'::uuid, 'guionista@studio.test'),
-    ('00000000-0000-4000-a000-000000000004'::uuid, 'disenador@studio.test'),
-    ('00000000-0000-4000-a000-000000000005'::uuid, 'animador@studio.test'),
-    ('00000000-0000-4000-a000-000000000006'::uuid, 'editor@studio.test'),
-    ('00000000-0000-4000-a000-000000000007'::uuid, 'qa@studio.test'),
-    ('00000000-0000-4000-a000-000000000099'::uuid, 'externo@otro-estudio.test')
+    ('00000000-0000-4000-a000-000000000001'::uuid, 'productor@studio.test', 'Paola Productora'),
+    ('00000000-0000-4000-a000-000000000002'::uuid, 'director@studio.test', 'Diego Director'),
+    ('00000000-0000-4000-a000-000000000003'::uuid, 'guionista@studio.test', 'Gabriela Guionista'),
+    ('00000000-0000-4000-a000-000000000004'::uuid, 'disenador@studio.test', 'Daniel Diseñador'),
+    ('00000000-0000-4000-a000-000000000005'::uuid, 'animador@studio.test', 'Ana Animadora'),
+    ('00000000-0000-4000-a000-000000000006'::uuid, 'editor@studio.test', 'Eduardo Editor'),
+    ('00000000-0000-4000-a000-000000000007'::uuid, 'qa@studio.test', 'Quetzalli QA'),
+    ('00000000-0000-4000-a000-000000000099'::uuid, 'externo@otro-estudio.test', 'Ernesto Externo')
 )
 INSERT INTO auth.users (
   instance_id, id, aud, role, email, encrypted_password,
@@ -46,7 +47,7 @@ SELECT
   extensions.crypt('Studio-Demo-2026!', extensions.gen_salt('bf')),
   NOW(),
   '{"provider":"email","providers":["email"]}'::jsonb,
-  '{}'::jsonb,
+  jsonb_build_object('full_name', su.full_name),
   NOW(),
   NOW(),
   '', '', '', ''

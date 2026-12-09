@@ -71,11 +71,35 @@ begin
 end;
 $$;
 
+-- Crea un usuario de prueba (para invitaciones). Úsalo dentro de una prueba con rollback.
+create or replace function tests.create_user(p_email text, p_confirmed boolean default true)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id uuid := gen_random_uuid();
+begin
+  insert into auth.users (
+    instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+    confirmation_token, recovery_token, email_change_token_new, email_change
+  ) values (
+    '00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated', p_email, '',
+    case when p_confirmed then now() else null end,
+    '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now(), '', '', '', ''
+  );
+  return v_id;
+end;
+$$;
+
 grant execute on all functions in schema tests to anon, authenticated, service_role;
 
-select plan(4);
+select plan(5);
 select has_function('tests', 'user_id', array['text'], 'helper tests.user_id instalado');
 select has_function('tests', 'authenticate_as', array['text'], 'helper tests.authenticate_as instalado');
 select has_function('tests', 'clear_authentication', 'helper tests.clear_authentication instalado');
+select has_function('tests', 'create_user', array['text', 'boolean'], 'helper tests.create_user instalado');
 select isnt(tests.user_id('productor@studio.test'), null, 'el seed contiene al usuario productor');
 select * from finish();

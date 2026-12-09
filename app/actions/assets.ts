@@ -9,6 +9,7 @@ import {
   ASSET_EDIT_ROLES,
   AuthorizationError,
   requireProjectAccess,
+  REVIEW_DECISION_ROLES,
 } from "@/lib/auth/permissions";
 import {
   ALLOWED_ASSET_MIME_TYPES,
@@ -387,22 +388,22 @@ export async function uploadAssetVersionAction(
       ASSET_EDIT_ROLES,
     );
 
-    const { data: latest, error: fetchError } = await supabase
+    const { data: group, error: fetchError } = await supabase
       .from("assets")
-      .select("id, name, type, character_id, version_number")
+      .select("id")
       .eq("project_id", parsed.data.projectId)
       .eq("asset_group_id", parsed.data.assetGroupId)
-      .order("version_number", { ascending: false })
       .limit(1)
       .maybeSingle();
 
-    if (fetchError || !latest) {
+    if (fetchError || !group) {
       return { error: "No se encontró el activo base para versionar." };
     }
 
-    const nextVersion = latest.version_number + 1;
+    // La ruta no lleva número de versión: el número lo asigna la base de
+    // datos de forma atómica (create_asset_version, M-07).
     const safeName = sanitizeFilename(file.name);
-    const storagePath = `${workspaceId}/${parsed.data.projectId}/${parsed.data.assetGroupId}/v${nextVersion}/${Date.now()}-${safeName}`;
+    const storagePath = `${workspaceId}/${parsed.data.projectId}/${parsed.data.assetGroupId}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}-${safeName}`;
     const arrayBuffer = await file.arrayBuffer();
 
     const { error: uploadError } = await supabase.storage
@@ -414,7 +415,7 @@ export async function uploadAssetVersionAction(
 
     if (uploadError) {
       return {
-        error: `Error subiendo v${nextVersion} a Storage: ${uploadError.message}`,
+        error: `Error subiendo la nueva versión a Storage: ${uploadError.message}`,
       };
     }
 
@@ -426,24 +427,15 @@ export async function uploadAssetVersionAction(
       consent_notes: parsed.data.consentNotes,
     };
 
-    const { data: asset, error: insertError } = await supabase
-      .from("assets")
-      .insert({
-        project_id: parsed.data.projectId,
-        character_id: latest.character_id,
-        asset_group_id: parsed.data.assetGroupId,
-        name: latest.name,
-        type: latest.type,
-        uri: storagePath,
-        format: file.type,
-        license_info: licenseInfo,
-        version_number: nextVersion,
-        is_approved: false,
-        status: "DRAFT",
-        created_by: user.id,
-      })
-      .select("*")
-      .single();
+    const { data: asset, error: insertError } = await supabase.rpc(
+      "create_asset_version",
+      {
+        p_asset_group_id: parsed.data.assetGroupId,
+        p_uri: storagePath,
+        p_format: file.type,
+        p_license_info: licenseInfo,
+      },
+    );
 
     if (insertError || !asset) {
       await supabase.storage.from(STUDIO_ASSETS_BUCKET).remove([storagePath]);
@@ -451,6 +443,7 @@ export async function uploadAssetVersionAction(
         error: insertError?.message ?? "No se pudo registrar la nueva versión.",
       };
     }
+    const nextVersion = asset.version_number;
 
     await logAuditEvent(supabase, {
       workspaceId,
@@ -559,9 +552,33 @@ export async function submitAssetForReviewAction(input: {
   }
 }
 
+function revalidateAssetPaths(projectId: string, assetGroupId: string) {
+  revalidatePath(`/dashboard/projects/${projectId}/assets`);
+  revalidatePath(`/dashboard/projects/${projectId}/assets/${assetGroupId}`);
+  revalidatePath(`/dashboard/projects/${projectId}/review`);
+  revalidatePath("/dashboard/review");
+  revalidatePath("/dashboard");
+}
+
+async function findProjectAsset(
+  supabase: Awaited<ReturnType<typeof requireProjectAccess>>["supabase"],
+  projectId: string,
+  assetId: string,
+) {
+  const { data } = await supabase
+    .from("assets")
+    .select("id, asset_group_id, status")
+    .eq("id", assetId)
+    .eq("project_id", projectId)
+    .maybeSingle();
+  return data;
+}
+
 /**
  * Aprueba una versión de activo (solo CREATIVE_DIRECTOR o PRODUCER_ADMIN).
- * Al aprobar, el trigger de DB bloquea de forma inmutable uri, version_number y license_info (FR-011).
+ * Requiere que esté en revisión (IN_REVIEW). La RPC `approve_asset_version`
+ * registra la revisión y la auditoría en la misma transacción y, si el
+ * workspace lo indica, marca como OBSOLETE la versión aprobada anterior.
  */
 export async function approveAssetVersionAction(input: {
   projectId: string;
@@ -570,83 +587,77 @@ export async function approveAssetVersionAction(input: {
   comments?: string;
 }): Promise<{ error?: string; success?: boolean }> {
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase } = await requireProjectAccess(
       input.projectId,
       APPROVAL_ROLES,
     );
 
-    const { data: target } = await supabase
-      .from("assets")
-      .select("id, name, type, version_number, status")
-      .eq("id", input.assetId)
-      .eq("project_id", input.projectId)
-      .maybeSingle();
-
+    const target = await findProjectAsset(supabase, input.projectId, input.assetId);
     if (!target) {
       return { error: "Versión de activo no encontrada." };
     }
-
     if (target.status === "APPROVED") {
       return { success: true };
     }
 
-    if (target.status === "OBSOLETE") {
-      return {
-        error:
-          "No se puede aprobar una versión obsoleta. Sube una nueva versión en DRAFT.",
-      };
-    }
-
-    const { error } = await supabase
-      .from("assets")
-      .update({ status: "APPROVED", is_approved: true })
-      .eq("id", target.id);
-
+    const { error } = await supabase.rpc("approve_asset_version", {
+      p_asset_id: target.id,
+      p_comments: input.comments?.trim() || null,
+    });
     if (error) {
       return { error: error.message };
     }
 
-    await supabase.from("reviews").insert({
-      workspace_id: workspaceId,
-      target_type: "ASSET",
-      target_id: target.id,
-      reviewer_id: user.id,
-      decision: "APPROVED",
-      comments:
-        input.comments ||
-        `Activo "${target.name}" v${target.version_number} aprobado y bloqueado (FR-011).`,
-      created_by: user.id,
-    });
-
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "ASSET_APPROVED",
-      entityType: "asset",
-      entityId: target.id,
-      metadata: {
-        project_id: input.projectId,
-        asset_group_id: input.assetGroupId,
-        name: target.name,
-        type: target.type,
-        version_number: target.version_number,
-        previous_status: target.status,
-        new_status: "APPROVED",
-      },
-    });
-
-    revalidatePath(`/dashboard/projects/${input.projectId}/assets`);
-    revalidatePath(
-      `/dashboard/projects/${input.projectId}/assets/${input.assetGroupId}`,
-    );
-    revalidatePath("/dashboard");
-
+    revalidateAssetPaths(input.projectId, target.asset_group_id);
     return { success: true };
   } catch (err) {
     if (err instanceof AuthorizationError) {
       return { error: err.message };
     }
     return { error: "Error inesperado al aprobar el activo." };
+  }
+}
+
+/**
+ * Solicita cambios sobre una versión en revisión (FR-020). El comentario es
+ * obligatorio y la versión vuelve a DRAFT para que el autor la corrija.
+ */
+export async function requestAssetChangesAction(input: {
+  projectId: string;
+  assetGroupId: string;
+  assetId: string;
+  comments: string;
+}): Promise<{ error?: string; success?: boolean }> {
+  const comments = (input.comments ?? "").trim();
+  if (comments.length < 3) {
+    return { error: "Explica qué cambios necesita el activo (mínimo 3 caracteres)." };
+  }
+  try {
+    const { supabase } = await requireProjectAccess(
+      input.projectId,
+      REVIEW_DECISION_ROLES,
+    );
+
+    const target = await findProjectAsset(supabase, input.projectId, input.assetId);
+    if (!target) {
+      return { error: "Versión de activo no encontrada." };
+    }
+
+    const { error } = await supabase.rpc("request_asset_changes", {
+      p_asset_id: target.id,
+      p_comments: comments,
+    });
+    if (error) {
+      return { error: error.message };
+    }
+
+    revalidateAssetPaths(input.projectId, target.asset_group_id);
+    return { success: true };
+  } catch (err) {
+    if (err instanceof AuthorizationError) {
+      return { error: err.message };
+    }
+    return { error: "Error inesperado al solicitar cambios." };
   }
 }
 

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { STUDIO_ASSETS_BUCKET } from "@/lib/domain/metadata";
+import { displayNameFor, loadProfiles } from "@/lib/profiles";
 import {
   evaluateEpisodeQualityGates,
   type EpisodeQualityGatesResult,
@@ -20,6 +21,8 @@ export interface ExportTimelineScene {
   scene: Tables<"scenes">;
   officialTask: Tables<"generation_tasks"> | null;
   approvedByReviewerId: string | null;
+  /** Nombre visible de quien aprobó la escena (WP-2.2). */
+  approvedByName: string | null;
   approvedAt: string | null;
   linkedAssets: ExportTimelineAsset[];
 }
@@ -224,6 +227,7 @@ export async function loadExportCenterData(
             scene: sc,
             officialTask,
             approvedByReviewerId: approval?.reviewer_id ?? null,
+            approvedByName: null,
             approvedAt: approval?.created_at ?? null,
             linkedAssets: assetsByScene.get(sc.id) ?? [],
           };
@@ -257,6 +261,21 @@ export async function loadExportCenterData(
       };
     }),
   );
+
+  // Nombres de aprobadores en lugar de UUIDs (WP-2.2)
+  const approverProfiles = await loadProfiles(
+    supabase,
+    episodes.flatMap((e) =>
+      e.timelineScenes.map((t) => t.approvedByReviewerId).filter((id): id is string => Boolean(id)),
+    ),
+  );
+  for (const e of episodes) {
+    for (const t of e.timelineScenes) {
+      if (t.approvedByReviewerId) {
+        t.approvedByName = displayNameFor(approverProfiles, t.approvedByReviewerId);
+      }
+    }
+  }
 
   // Priorizar episodios listos para exportar arriba
   episodes.sort((a, b) => {

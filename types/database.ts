@@ -17,7 +17,12 @@ export type WorkspaceRole =
 
 export type MemberStatus = "ACTIVE" | "INVITED" | "SUSPENDED";
 
-export type ProjectStatus = "DRAFT" | "ACTIVE" | "PAUSED" | "ARCHIVED";
+export type ProjectStatus =
+  | "DRAFT"
+  | "ACTIVE"
+  | "PAUSED"
+  | "CLOSED"
+  | "ARCHIVED";
 
 export type EpisodeStatus =
   | "DRAFT"
@@ -209,6 +214,7 @@ export type Database = {
           target_duration_sec: number | null;
           due_date: string | null;
           creative_brief: Json;
+          format: string | null;
           status: EpisodeStatus;
           created_at: string;
           updated_at: string;
@@ -222,6 +228,7 @@ export type Database = {
           target_duration_sec?: number | null;
           due_date?: string | null;
           creative_brief?: Json;
+          format?: string | null;
           status?: EpisodeStatus;
           created_at?: string;
           updated_at?: string;
@@ -235,6 +242,7 @@ export type Database = {
           target_duration_sec?: number | null;
           due_date?: string | null;
           creative_brief?: Json;
+          format?: string | null;
           status?: EpisodeStatus;
           created_at?: string;
           updated_at?: string;
@@ -726,6 +734,7 @@ export type Database = {
           severity: ReviewSeverity;
           is_resolved: boolean;
           comments: string | null;
+          scope: "SCENE_PLAN" | null;
           created_at: string;
           updated_at: string;
           created_by: string | null;
@@ -741,6 +750,7 @@ export type Database = {
           severity?: ReviewSeverity;
           is_resolved?: boolean;
           comments?: string | null;
+          scope?: "SCENE_PLAN" | null;
           created_at?: string;
           updated_at?: string;
           created_by?: string | null;
@@ -756,6 +766,7 @@ export type Database = {
           severity?: ReviewSeverity;
           is_resolved?: boolean;
           comments?: string | null;
+          scope?: "SCENE_PLAN" | null;
           created_at?: string;
           updated_at?: string;
           created_by?: string | null;
@@ -865,6 +876,85 @@ export type Database = {
           },
         ];
       };
+      profiles: {
+        Row: {
+          user_id: string;
+          email: string | null;
+          display_name: string;
+          avatar_url: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          email?: string | null;
+          display_name: string;
+          avatar_url?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          display_name?: string;
+          avatar_url?: string | null;
+        };
+        Relationships: [];
+      };
+      workspace_invitations: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          email: string;
+          role: WorkspaceRole;
+          expires_at: string;
+          invited_by: string | null;
+          accepted_at: string | null;
+          accepted_by: string | null;
+          revoked_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "workspace_invitations_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      project_members: {
+        Row: {
+          project_id: string;
+          user_id: string;
+          responsibility: string;
+          created_at: string;
+          updated_at: string;
+          created_by: string | null;
+        };
+        Insert: {
+          project_id: string;
+          user_id: string;
+          responsibility?: string;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Update: {
+          responsibility?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "project_members_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       audit_logs: {
         Row: {
           id: string;
@@ -954,6 +1044,98 @@ export type Database = {
           p_settings?: Json;
         };
         Returns: Database["public"]["Tables"]["workspaces"]["Row"];
+      };
+      invite_member: {
+        Args: {
+          p_workspace_id: string;
+          p_email: string;
+          p_role: WorkspaceRole;
+          p_expires_in_days?: number;
+        };
+        Returns: Json;
+      };
+      accept_invitation: {
+        Args: { p_token: string };
+        Returns: Json;
+      };
+      accept_invitation_by_id: {
+        Args: { p_invitation_id: string };
+        Returns: Json;
+      };
+      get_invitation: {
+        Args: { p_token: string };
+        Returns: Json;
+      };
+      my_pending_invitations: {
+        Args: Record<string, never>;
+        Returns: Array<{
+          invitation_id: string;
+          workspace_id: string;
+          workspace_name: string;
+          role: WorkspaceRole;
+          invitation_expires_at: string;
+        }>;
+      };
+      revoke_invitation: {
+        Args: { p_invitation_id: string };
+        Returns: undefined;
+      };
+      change_member_role: {
+        Args: { p_member_id: string; p_role: WorkspaceRole };
+        Returns: undefined;
+      };
+      set_member_status: {
+        Args: { p_member_id: string; p_status: MemberStatus };
+        Returns: undefined;
+      };
+      duplicate_project: {
+        Args: { p_project_id: string; p_title?: string | null };
+        Returns: string;
+      };
+      is_scene_plan_approved: {
+        Args: { p_episode_id: string };
+        Returns: boolean;
+      };
+      review_scene_plan: {
+        Args: {
+          p_episode_id: string;
+          p_decision: ReviewDecision;
+          p_comments?: string | null;
+        };
+        Returns: string;
+      };
+      approve_asset_version: {
+        Args: { p_asset_id: string; p_comments?: string | null };
+        Returns: Json;
+      };
+      request_asset_changes: {
+        Args: { p_asset_id: string; p_comments: string };
+        Returns: string;
+      };
+      approve_script_version: {
+        Args: { p_script_id: string; p_comments?: string | null };
+        Returns: Json;
+      };
+      request_script_changes: {
+        Args: { p_script_id: string; p_comments: string };
+        Returns: string;
+      };
+      create_script_version: {
+        Args: { p_episode_id: string; p_title: string; p_content: string };
+        Returns: Database["public"]["Tables"]["scripts"]["Row"];
+      };
+      create_asset_version: {
+        Args: {
+          p_asset_group_id: string;
+          p_uri: string;
+          p_format: string;
+          p_license_info: Json;
+        };
+        Returns: Database["public"]["Tables"]["assets"]["Row"];
+      };
+      reorder_scenes: {
+        Args: { p_episode_id: string; p_ordered_ids: string[] };
+        Returns: undefined;
       };
     };
     Enums: {

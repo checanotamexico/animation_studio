@@ -443,6 +443,14 @@ export function ExportCenterClient({
                           "Sin generación vinculada"
                         )}
                       </span>
+                      {item.approvedByName && (
+                        <span>
+                          Aprobada por {item.approvedByName}
+                          {item.approvedAt
+                            ? ` · ${new Date(item.approvedAt).toLocaleDateString("es-MX")}`
+                            : ""}
+                        </span>
+                      )}
                     </div>
 
                     {item.linkedAssets.length > 0 && (

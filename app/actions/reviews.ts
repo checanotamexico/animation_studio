@@ -9,7 +9,10 @@ import {
   requireProjectAccess,
   REVIEW_DECISION_ROLES,
 } from "@/lib/auth/permissions";
-import { evaluateEpisodeQualityGates } from "@/lib/review/queries";
+import {
+  describeMissingQualityGates,
+  evaluateEpisodeQualityGates,
+} from "@/lib/review/queries";
 import type { ReviewSeverity } from "@/types/database";
 
 export interface ReviewActionResult {
@@ -388,31 +391,16 @@ export async function approveEpisodeForExportAction(input: {
       return { success: true };
     }
 
+    if (episode.status !== "IN_REVIEW") {
+      return {
+        error: "Solo se aprueba un episodio que está en revisión (IN_REVIEW).",
+      };
+    }
+
     const gates = await evaluateEpisodeQualityGates(supabase, episode.id);
     if (!gates.allPassed) {
-      const reasons: string[] = [];
-      if (!gates.hasApprovedScript) {
-        reasons.push("falta un guion en estado APPROVED");
-      }
-      if (!gates.allScenesApproved) {
-        reasons.push(
-          gates.totalScenes === 0
-            ? "el episodio no tiene escenas"
-            : `${gates.pendingScenes.length} escena(s) aún no están APPROVED`,
-        );
-      }
-      if (!gates.allLinkedAssetsApproved) {
-        reasons.push(
-          `${gates.unapprovedAssets.length} activo(s) vinculados sin aprobar`,
-        );
-      }
-      if (!gates.zeroCriticalDefects) {
-        reasons.push(
-          `${gates.openCriticalDefects.length} defecto(s) CRITICAL sin resolver`,
-        );
-      }
       return {
-        error: `Puertas de calidad incompletas (FR-022): ${reasons.join("; ")}.`,
+        error: `Puertas de calidad incompletas (FR-022): falta ${describeMissingQualityGates(gates).join(", ")}.`,
       };
     }
 

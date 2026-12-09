@@ -39,10 +39,12 @@ select throws_ok(
 );
 
 select tests.authenticate_as('director@studio.test');
+update public.assets set status = 'IN_REVIEW'
+ where id = '50000000-0000-4000-a000-000000000001';
 select lives_ok(
   $$ update public.assets set status = 'APPROVED'
      where id = '50000000-0000-4000-a000-000000000001' $$,
-  'el director puede aprobar un activo'
+  'el director puede aprobar un activo en revisión'
 );
 select is(
   (select is_approved from public.assets where id = '50000000-0000-4000-a000-000000000001'),

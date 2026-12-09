@@ -108,6 +108,22 @@ A continuación se detalla el recorrido completo utilizando como ejemplo el epis
 3. Escribe el nombre de tu estudio en **Nombre del estudio o workspace** (ej. `Michi Animation Studios`) y pulsa **Crear Workspace y continuar**.
    - Automáticamente quedarás registrado como miembro `ACTIVE` con rol `PRODUCER_ADMIN`.
    - En el futuro podrás crear estudios adicionales haciendo clic en **+ Nuevo** en la parte superior del Sidebar (`/onboarding?new=1`).
+4. Si alguien ya te invitó a un estudio, en `/onboarding` verás tus **invitaciones pendientes** con el botón **Unirme** (requiere correo confirmado).
+
+#### 1.1 Invitar al equipo y administrar miembros (FR-001, FR-002)
+
+**Rutas:** `/dashboard/admin/members`, `/dashboard/admin/providers`, `/invite/[token]`
+
+Solo `PRODUCER_ADMIN` ve la sección **Administración** del Sidebar.
+
+1. En **Administración → Miembros**, escribe el correo de la persona, elige su **Rol** y la **Vigencia (días)** y pulsa **Crear invitación**.
+2. Copia el **Enlace de invitación** (o pulsa **Enviar por correo** para abrir tu cliente de correo) y compártelo. El enlace se muestra una sola vez: la base de datos solo guarda su huella.
+3. La persona abre el enlace. Si no tiene sesión, inicia sesión o crea su cuenta **con el mismo correo invitado** y pulsa **Aceptar invitación**.
+4. En la tabla de miembros puedes **cambiar el rol**, **Suspender** o **Reactivar** a cada persona, y **Revocar** invitaciones pendientes. El sistema nunca deja el estudio sin al menos un `PRODUCER_ADMIN` activo.
+5. En **Reglas de aprobación** puedes activar que, al aprobar una versión de activo, la versión aprobada anterior pase a `OBSOLETE`.
+6. **Administración → Proveedores IA** muestra (solo lectura) qué proveedores están configurados en el servidor.
+
+Cada persona puede cambiar su nombre visible en **Mi perfil** (`/dashboard/profile`, desde el pie del Sidebar). Ese nombre aparece en revisiones, auditoría y exportaciones en lugar del identificador interno.
 
 ---
 
@@ -122,8 +138,16 @@ A continuación se detalla el recorrido completo utilizando como ejemplo el epis
    - **Título del proyecto:** `El Michinoticiero`
    - **Formato:** `Serie 16:9`
    - **Estilo visual:** `3D Estilizado`
-4. Haz clic en **Crear proyecto**. El proyecto nace en estado `DRAFT`. Puedes cambiar su estado en la columna **Cambiar estado** (`DRAFT` → `ACTIVE` → `PAUSED` → `ARCHIVED`).
-5. En la fila del proyecto verás accesos directos a **Episodios**, **Activos**, **Producción**, **Revisión** y **Exportar**. Haz clic en **Episodios**.
+4. Haz clic en **Crear proyecto**. El proyecto nace en estado `DRAFT` (Borrador). En **Cambiar estado** solo aparecen las transiciones válidas:
+   - Borrador → Activo, o Borrador → Archivado (descartar).
+   - Activo ↔ En pausa; Activo o En pausa → Cerrado.
+   - Cerrado → Archivado. Un proyecto archivado es de solo lectura.
+5. En la fila del proyecto verás accesos directos a **Episodios**, **Activos**, **Producción**, **Revisión**, **Exportar**, **Equipo** y **Calendario**. Haz clic en **Episodios**.
+6. Con rol `PRODUCER_ADMIN` también tienes:
+   - **Editar**: título, formato, estilo y biblia creativa (logline, mundo, reglas visuales, tono y referencias).
+   - **Duplicar**: crea una copia en `DRAFT` con la biblia, las plantillas de prompt, los personajes y la última versión aprobada de cada activo. No copia episodios.
+7. **Equipo** (`/dashboard/projects/[projectId]/team`): `PRODUCER_ADMIN` o `CREATIVE_DIRECTOR` asignan miembros del estudio al proyecto con su responsabilidad.
+8. **Calendario** (`/dashboard/projects/[projectId]/calendar`): episodios agrupados por semana de su fecha objetivo.
 
 #### 2.2 Crear el Episodio y su Brief Creativo
 1. En `/dashboard/projects/[projectId]/episodes`, pulsa **Nuevo Episodio**.
@@ -140,7 +164,11 @@ A continuación se detalla el recorrido completo utilizando como ejemplo el epis
 4. Pulsa **Crear episodio**. El episodio aparecerá en la tabla en estado `DRAFT`.
 5. Haz clic en **Abrir episodio** para entrar al espacio de trabajo del episodio (`/dashboard/projects/[projectId]/episodes/[episodeId]`).
 
-> **Flujo de estados del episodio:** `DRAFT` → `IN_PREP` → `IN_PRODUCTION` → `IN_REVIEW` → `APPROVED` → `EXPORTED`. Los estados `APPROVED` y `EXPORTED` están protegidos por las **Puertas de Calidad** (Paso 7).
+> **Flujo de estados del episodio:** `DRAFT` → `IN_PREP` → `IN_PRODUCTION` → `IN_REVIEW` → `APPROVED` → `EXPORTED`.
+> - Se avanza **una etapa a la vez**; se puede regresar a cualquier etapa anterior hasta `IN_REVIEW`. `EXPORTED` es final.
+> - Para pasar de `IN_PREP` a `IN_PRODUCTION` el **plan de escenas** debe estar aprobado (ver Paso 5).
+> - `APPROVED` exige las **Puertas de Calidad** (Paso 7) y solo lo otorgan `CREATIVE_DIRECTOR` o `PRODUCER_ADMIN`; `EXPORTED` exige una exportación aprobada.
+> - Pulsa **Editar episodio** para cambiar número, título, formato, duración, fecha y brief. Con el episodio `APPROVED` o `EXPORTED` el contenido queda bloqueado.
 
 ---
 
@@ -155,7 +183,9 @@ A continuación se detalla el recorrido completo utilizando como ejemplo el epis
    - Puedes ajustar la versión actual con **Guardar borrador v1** (solo mientras esté en `DRAFT` o `IN_REVIEW`), o
    - Pulsar **Guardar como nueva versión (v2)** para conservar `v1` intacta en el historial.
 5. Cuando el guion esté listo para revisión, pulsa **Enviar a revisión** (`DRAFT` → `IN_REVIEW`).
-6. Un `CREATIVE_DIRECTOR` o `PRODUCER_ADMIN` pulsa **Aprobar versión de guion** (`APPROVED`).
+6. Con la versión en `IN_REVIEW`:
+   - Un `CREATIVE_DIRECTOR` o `PRODUCER_ADMIN` pulsa **Aprobar versión de guion** (`APPROVED`). La versión aprobada anterior pasa a `OBSOLETE`.
+   - `PRODUCER_ADMIN`, `CREATIVE_DIRECTOR` o `QA_REVIEWER` pueden pulsar **Pedir cambios** con un comentario obligatorio; la versión vuelve a `DRAFT`.
 
 > **Importante (Inmutabilidad FR-011):** Una vez que una versión de guion alcanza el estado `APPROVED`, queda **bloqueada contra edición y borrado** tanto en la interfaz como en PostgreSQL. Si necesitas cambios posteriores, edita el texto y haz clic en **Guardar como nueva versión (v3)** para crear una nueva rama en `DRAFT` sin alterar la versión aprobada.
 
@@ -197,7 +227,9 @@ A continuación se detalla el recorrido completo utilizando como ejemplo el epis
 #### 4.3 Versionado y Aprobación Inmutable (FR-011)
 1. En la pestaña **Repositorio de Activos**, haz clic en **Historial, versiones y aprobación** en la tarjeta del activo (`/dashboard/projects/[projectId]/assets/[assetGroupId]`).
 2. Revisa la vista previa (imagen o reproductor de audio firmado), la licencia y el historial lateral.
-3. Pulsa **Enviar a revisión** (`IN_REVIEW`) y, con rol `CREATIVE_DIRECTOR` o `PRODUCER_ADMIN`, pulsa **Aprobar Activo v1**.
+3. Pulsa **Enviar a revisión** (`IN_REVIEW`). Solo una versión en revisión se puede aprobar:
+   - Con rol `CREATIVE_DIRECTOR` o `PRODUCER_ADMIN`, pulsa **Aprobar Activo v1**.
+   - Con rol `PRODUCER_ADMIN`, `CREATIVE_DIRECTOR` o `QA_REVIEWER`, pulsa **Pedir cambios** y escribe el comentario; la versión vuelve a `DRAFT`.
 4. El activo mostrará la insignia **`Inmutable FR-011`**:
    - Queda prohibido modificar `uri`, `version_number` o `license_info` de `v1`.
    - Para iterar, pulsa **Subir nueva versión (v2)**; esto creará `v2` en `DRAFT` sin tocar `v1`.
@@ -219,6 +251,12 @@ A continuación se detalla el recorrido completo utilizando como ejemplo el epis
    - En el bloque **Activos Fijados en Escena (FR-012)**, despliega el selector **Seleccionar activo + versión...** (prioriza automáticamente los activos `APPROVED` marcados con `✓`).
    - Selecciona `Set Estudio Michinoticiero (Principal) (v1 · APPROVED)` (y cualquier activo de personaje) y pulsa **Vincular**.
    - Verás la etiqueta verde fijando exactamente la versión (`v1 · APPROVED`). Si mañana se sube una `v2`, esta escena conservará la trazabilidad exacta de `v1` hasta que decidas cambiarla.
+6. **Aprobar el plan de escenas (FR-006):** con el episodio en `DRAFT` o `IN_PREP`, un `CREATIVE_DIRECTOR` o `PRODUCER_ADMIN` revisa la tarjeta **Plan de escenas** del episodio:
+   - **Aprobar plan** (requiere al menos una escena), o
+   - **Pedir cambios** con un comentario obligatorio.
+   - Cuenta la última decisión. Sin plan aprobado el episodio no puede pasar a `IN_PRODUCTION`.
+   - Si cambias escenas después de aprobar, el plan sigue aprobado; pide una nueva revisión si el cambio es importante.
+   - Para reordenar escenas usa las flechas: el orden se guarda en una sola operación, sin saltos ni duplicados.
 
 ---
 
@@ -264,6 +302,7 @@ A continuación se detalla el recorrido completo utilizando como ejemplo el epis
 2. En la parte superior verás el resumen de **Escenas en Revisión** (`IN_REVIEW`), **Cambios Solicitados** (`CHANGES_REQUESTED`), **Activos en Revisión** y **Bloqueos CRITICAL**.
 3. Usa los filtros por estado (`Todas`, `Pendientes`, `IN_REVIEW`, `CHANGES_REQUESTED`, `APPROVED`), por **Episodio** o activa **Solo bloqueos críticos**.
 4. Haz clic en **Estación de revisión** en la escena que deseas evaluar (también puedes abrirla directamente con el botón **Revisar** desde el desglose de escenas).
+5. La pestaña **Activos y guiones** lista las versiones en `IN_REVIEW`. Desde ahí puedes **Aprobar** o **Pedir cambios** sin salir de la bandeja.
 
 #### 7.2 Estación de Revisión de Escena (FR-020, FR-021, AC-06)
 1. **Columna izquierda (Visor Multimedia y Contexto):**

@@ -1,8 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { STUDIO_ASSETS_BUCKET } from "@/lib/domain/metadata";
+import { displayNameFor, loadProfiles } from "@/lib/profiles";
 import type { Database, Tables } from "@/types/database";
 
 export interface EpisodeQualityGatesResult {
+  /** Plan de escenas aprobado (requisito para pasar a IN_PRODUCTION). */
+  scenePlanApproved: boolean;
   hasApprovedScript: boolean;
   approvedScriptVersion: number | null;
   totalScenes: number;
@@ -57,9 +60,23 @@ export interface ReviewInboxAssetItem {
   projectTitle: string;
 }
 
+export interface ReviewInboxScriptItem {
+  id: string;
+  title: string;
+  versionNumber: number;
+  updatedAt: string;
+  episodeId: string;
+  episodeNumber: number;
+  episodeTitle: string;
+  projectId: string;
+  projectTitle: string;
+}
+
 export interface ReviewInboxData {
   scenes: ReviewInboxSceneItem[];
   inReviewAssets: ReviewInboxAssetItem[];
+  /** Guiones esperando decisión (WP-2.5). */
+  inReviewScripts: ReviewInboxScriptItem[];
   episodes: Array<{
     id: string;
     projectId: string;
@@ -92,6 +109,8 @@ export interface SceneReviewStationData {
   completedOutputs: SceneReviewGenerationOutput[];
   allTasksCount: number;
   reviews: Tables<"reviews">[];
+  /** Nombre visible de cada revisor (WP-2.2), por user_id. */
+  reviewerNames: Record<string, string>;
   approvedGenerationTaskId: string | null;
   openCriticalCount: number;
 }
@@ -103,7 +122,7 @@ export async function evaluateEpisodeQualityGates(
   supabase: SupabaseClient<Database>,
   episodeId: string,
 ): Promise<EpisodeQualityGatesResult> {
-  const [scriptsRes, scenesRes] = await Promise.all([
+  const [scriptsRes, scenesRes, scenePlanRes] = await Promise.all([
     supabase
       .from("scripts")
       .select("id, version_number, status")
@@ -116,6 +135,7 @@ export async function evaluateEpisodeQualityGates(
       .select("id, order_index, status, description")
       .eq("episode_id", episodeId)
       .order("order_index", { ascending: true }),
+    supabase.rpc("is_scene_plan_approved", { p_episode_id: episodeId }),
   ]);
 
   const approvedScript = scriptsRes.data?.[0] ?? null;
@@ -201,6 +221,7 @@ export async function evaluateEpisodeQualityGates(
   const zeroCriticalDefects = openCriticalDefects.length === 0;
 
   return {
+    scenePlanApproved: scenePlanRes.data === true,
     hasApprovedScript,
     approvedScriptVersion: approvedScript?.version_number ?? null,
     totalScenes: scenes.length,
@@ -219,6 +240,32 @@ export async function evaluateEpisodeQualityGates(
       allLinkedAssetsApproved &&
       zeroCriticalDefects,
   };
+}
+
+/**
+ * Lista legible de las puertas de calidad que faltan para aprobar el
+ * episodio. Es la misma regla que aplica `check_episode_quality_gates()` en la
+ * base de datos (fuente de verdad); aquí solo se arma el mensaje.
+ */
+export function describeMissingQualityGates(
+  gates: EpisodeQualityGatesResult,
+): string[] {
+  const missing: string[] = [];
+  if (!gates.hasApprovedScript) missing.push("un guion en estado APPROVED");
+  if (!gates.allScenesApproved) {
+    missing.push(
+      gates.totalScenes === 0
+        ? "al menos 1 escena"
+        : `${gates.pendingScenes.length} escena(s) sin aprobar`,
+    );
+  }
+  if (!gates.allLinkedAssetsApproved) {
+    missing.push(`${gates.unapprovedAssets.length} activo(s) vinculados sin aprobar`);
+  }
+  if (!gates.zeroCriticalDefects) {
+    missing.push(`${gates.openCriticalDefects.length} defecto(s) CRITICAL abiertos`);
+  }
+  return missing;
 }
 
 /**
@@ -249,6 +296,7 @@ export async function loadReviewInboxData(
     return {
       scenes: [],
       inReviewAssets: [],
+      inReviewScripts: [],
       episodes: [],
       openCriticalTotal: 0,
     };
@@ -286,10 +334,35 @@ export async function loadReviewInboxData(
     projectTitle: projectMap.get(asset.project_id) ?? "Proyecto",
   }));
 
+  let inReviewScripts: ReviewInboxScriptItem[] = [];
+  if (episodeIds.length > 0) {
+    const { data: scriptsData } = await supabase
+      .from("scripts")
+      .select("id, episode_id, title, version_number, updated_at")
+      .in("episode_id", episodeIds)
+      .eq("status", "IN_REVIEW")
+      .order("updated_at", { ascending: false });
+    inReviewScripts = (scriptsData ?? []).map((sc) => {
+      const ep = episodeMap.get(sc.episode_id);
+      return {
+        id: sc.id,
+        title: sc.title,
+        versionNumber: sc.version_number,
+        updatedAt: sc.updated_at,
+        episodeId: sc.episode_id,
+        episodeNumber: ep?.number ?? 0,
+        episodeTitle: ep?.title ?? "Episodio",
+        projectId: ep?.projectId ?? "",
+        projectTitle: ep?.projectTitle ?? "Proyecto",
+      };
+    });
+  }
+
   if (episodeIds.length === 0) {
     return {
       scenes: [],
       inReviewAssets,
+      inReviewScripts,
       episodes,
       openCriticalTotal: 0,
     };
@@ -308,6 +381,7 @@ export async function loadReviewInboxData(
     return {
       scenes: [],
       inReviewAssets,
+      inReviewScripts,
       episodes,
       openCriticalTotal: 0,
     };
@@ -408,6 +482,7 @@ export async function loadReviewInboxData(
   return {
     scenes: sceneItems,
     inReviewAssets,
+    inReviewScripts,
     episodes,
     openCriticalTotal,
   };
@@ -507,6 +582,14 @@ export async function loadSceneReviewStationData(
   );
 
   const reviews = reviewsRes.data ?? [];
+  const reviewerProfiles = await loadProfiles(
+    supabase,
+    reviews.map((r) => r.reviewer_id),
+  );
+  const reviewerNames: Record<string, string> = {};
+  for (const r of reviews) {
+    reviewerNames[r.reviewer_id] = displayNameFor(reviewerProfiles, r.reviewer_id);
+  }
   const latestApproval = reviews.find(
     (r) => r.decision === "APPROVED" && r.generation_task_id,
   );
@@ -522,6 +605,7 @@ export async function loadSceneReviewStationData(
     completedOutputs,
     allTasksCount: allTasks.length,
     reviews,
+    reviewerNames,
     approvedGenerationTaskId: latestApproval?.generation_task_id ?? null,
     openCriticalCount,
   };

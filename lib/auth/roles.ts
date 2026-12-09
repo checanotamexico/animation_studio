@@ -52,6 +52,17 @@ export const REVIEW_DECISION_ROLES: readonly WorkspaceRole[] = [
   "QA_REVIEWER",
 ] as const;
 
+/** Administración de miembros, invitaciones y ajustes del workspace (WP-2.1). */
+export const MEMBER_ADMIN_ROLES: readonly WorkspaceRole[] = [
+  "PRODUCER_ADMIN",
+] as const;
+
+/** Asignación del equipo de cada proyecto (WP-2.3). */
+export const PROJECT_TEAM_ROLES: readonly WorkspaceRole[] = [
+  "PRODUCER_ADMIN",
+  "CREATIVE_DIRECTOR",
+] as const;
+
 export const EXPORT_ROLES: readonly WorkspaceRole[] = [
   "PRODUCER_ADMIN",
   "CREATIVE_DIRECTOR",
@@ -100,6 +111,24 @@ export function canMakeReviewDecisions(role: WorkspaceRole): boolean {
   return REVIEW_DECISION_ROLES.includes(role);
 }
 
+export function canManageMembers(role: WorkspaceRole): boolean {
+  return MEMBER_ADMIN_ROLES.includes(role);
+}
+
+export function canManageProjectTeam(role: WorkspaceRole): boolean {
+  return PROJECT_TEAM_ROLES.includes(role);
+}
+
 export function canManageExports(role: WorkspaceRole): boolean {
   return EXPORT_ROLES.includes(role);
 }
+
+export const ALL_WORKSPACE_ROLES: readonly WorkspaceRole[] = [
+  "PRODUCER_ADMIN",
+  "CREATIVE_DIRECTOR",
+  "WRITER",
+  "CHARACTER_DESIGNER",
+  "ANIMATOR_3D",
+  "EDITOR",
+  "QA_REVIEWER",
+] as const;

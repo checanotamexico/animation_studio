@@ -491,9 +491,9 @@ export default async function DashboardOverviewPage() {
                       <span className="text-muted-foreground">
                         {log.entity_type}
                       </span>
-                      <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-                        {log.entity_id.slice(0, 8)}…
-                      </code>
+                      <span className="text-foreground">
+                        por {log.actor_name}
+                      </span>
                     </div>
                     <time className="font-mono text-[11px] text-muted-foreground">
                       {new Date(log.created_at).toLocaleString("es-MX", {

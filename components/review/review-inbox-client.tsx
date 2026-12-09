@@ -12,12 +12,12 @@ import {
   Filter,
   Sparkles,
 } from "lucide-react";
+import { ReviewItemsTab } from "@/components/review/review-items-tab";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -28,7 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ASSET_TYPE_LABELS, formatDuration } from "@/lib/domain/metadata";
+import { formatDuration } from "@/lib/domain/metadata";
 import type { ReviewInboxData } from "@/lib/review/queries";
 import type { SceneStatus } from "@/types/database";
 
@@ -57,8 +57,12 @@ function sceneBadgeVariant(status: SceneStatus) {
 
 export function ReviewInboxClient({
   data,
+  canApprove = false,
+  canRequestChanges = false,
 }: {
   data: ReviewInboxData;
+  canApprove?: boolean;
+  canRequestChanges?: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<"scenes" | "assets">("scenes");
   const [episodeFilter, setEpisodeFilter] = useState<string>("ALL");
@@ -205,9 +209,9 @@ export function ReviewInboxClient({
           }`}
         >
           <Box className="h-4 w-4" />
-          Activos en Revisión
+          Activos y guiones
           <Badge variant="outline" className="font-mono text-[10px]">
-            {data.inReviewAssets.length}
+            {data.inReviewAssets.length + data.inReviewScripts.length}
           </Badge>
         </button>
       </div>
@@ -362,65 +366,11 @@ export function ReviewInboxClient({
           )}
         </div>
       ) : (
-        /* Assets IN_REVIEW Tab */
-        <div>
-          {data.inReviewAssets.length === 0 ? (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-14 text-center">
-                <Box className="mb-3 h-8 w-8 text-emerald-400" />
-                <p className="text-sm font-medium">
-                  Sin activos pendientes en estado IN_REVIEW
-                </p>
-                <p className="mt-1 max-w-md text-xs text-muted-foreground">
-                  Cuando un diseñador envíe una versión de activo a revisión,
-                  aparecerá aquí para su aprobación inmutable FR-011.
-                </p>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="divide-y divide-border rounded-xl border border-border bg-card">
-              {data.inReviewAssets.map(({ asset, projectId, projectTitle }) => (
-                <div
-                  key={asset.id}
-                  className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="outline" className="font-mono text-[10px]">
-                        {projectTitle}
-                      </Badge>
-                      <Badge variant="secondary" className="font-mono text-[10px]">
-                        {ASSET_TYPE_LABELS[asset.type]}
-                      </Badge>
-                      <Badge variant="warning" className="font-mono text-[10px]">
-                        v{asset.version_number} · IN_REVIEW
-                      </Badge>
-                    </div>
-                    <p className="text-sm font-medium text-foreground">
-                      {asset.name}
-                    </p>
-                    <CardDescription className="font-mono text-[11px]">
-                      {asset.format ?? "archivo"} · Actualizado{" "}
-                      {new Date(asset.updated_at).toLocaleString("es-MX", {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                      })}
-                    </CardDescription>
-                  </div>
-
-                  <Button asChild size="sm" variant="outline">
-                    <Link
-                      href={`/dashboard/projects/${projectId}/assets/${asset.asset_group_id}`}
-                    >
-                      Revisar y aprobar activo
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <ReviewItemsTab
+          data={data}
+          canApprove={canApprove}
+          canRequestChanges={canRequestChanges}
+        />
       )}
     </div>
   );

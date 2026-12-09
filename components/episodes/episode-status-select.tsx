@@ -10,17 +10,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { EPISODE_STATUS_ORDER } from "@/lib/domain/metadata";
+import {
+  EPISODE_STATUS_LABELS,
+  nextEpisodeStatuses,
+} from "@/lib/domain/lifecycle";
 import type { EpisodeStatus } from "@/types/database";
-
-const LABELS: Record<EpisodeStatus, string> = {
-  DRAFT: "DRAFT",
-  IN_PREP: "IN_PREP",
-  IN_PRODUCTION: "IN_PRODUCTION",
-  IN_REVIEW: "IN_REVIEW",
-  APPROVED: "APPROVED",
-  EXPORTED: "EXPORTED",
-};
 
 export function EpisodeStatusSelect({
   projectId,
@@ -62,20 +56,23 @@ export function EpisodeStatusSelect({
         onValueChange={handleChange}
         disabled={!canEdit || isPending}
       >
-        <SelectTrigger className="h-8 w-40 font-mono text-xs">
+        <SelectTrigger className="h-8 w-40 text-xs" aria-label="Estado del episodio">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {EPISODE_STATUS_ORDER.map((status) => {
+          {[currentStatus, ...nextEpisodeStatuses(currentStatus)].map((status) => {
             const requiresApproval =
-              status === "APPROVED" || status === "EXPORTED";
+              status !== currentStatus &&
+              (status === "APPROVED" ||
+                status === "EXPORTED" ||
+                currentStatus === "APPROVED");
             return (
               <SelectItem
                 key={status}
                 value={status}
                 disabled={requiresApproval && !canApprove}
               >
-                {LABELS[status]}
+                {EPISODE_STATUS_LABELS[status]}
                 {requiresApproval && !canApprove ? " (Dir/Admin)" : ""}
               </SelectItem>
             );

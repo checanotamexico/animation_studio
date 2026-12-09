@@ -8,6 +8,7 @@ import {
 import {
   AuthorizationError,
   canApproveContent,
+  canMakeReviewDecisions,
   canManageAssets,
   requireProjectAccess,
 } from "@/lib/auth/permissions";
@@ -147,6 +148,7 @@ export default async function AssetDetailPage({
         versions={versions}
         canEdit={canManageAssets(role)}
         canApprove={canApproveContent(role)}
+        canRequestChanges={canMakeReviewDecisions(role)}
       />
     </div>
   );

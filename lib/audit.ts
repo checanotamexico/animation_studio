@@ -44,6 +44,23 @@ export type AuditAction =
   | "EXPORT_CREATED"
   | "EXPORT_APPROVED"
   | "EXPORT_COMPLETED"
+  // S2: registradas desde Server Actions
+  | "PROJECT_UPDATED"
+  | "PROJECT_TEAM_MEMBER_SET"
+  | "PROJECT_TEAM_MEMBER_REMOVED"
+  | "WORKSPACE_SETTINGS_UPDATED"
+  // S2: registradas por las RPC en la misma transacción (write_audit_event)
+  | "MEMBER_INVITED"
+  | "MEMBER_JOINED"
+  | "MEMBER_INVITATION_REVOKED"
+  | "MEMBER_ROLE_CHANGED"
+  | "MEMBER_SUSPENDED"
+  | "MEMBER_REACTIVATED"
+  | "PROJECT_DUPLICATED"
+  | "SCENE_PLAN_APPROVED"
+  | "SCENE_PLAN_CHANGES_REQUESTED"
+  | "ASSET_CHANGES_REQUESTED"
+  | "SCRIPT_CHANGES_REQUESTED"
   | (string & {});
 
 export type AuditEntityType =
@@ -61,6 +78,8 @@ export type AuditEntityType =
   | "prompt_template"
   | "review"
   | "export"
+  | "workspace_invitation"
+  | "project_member"
   | (string & {});
 
 export interface LogAuditEventParams {

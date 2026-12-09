@@ -15,9 +15,11 @@ import {
 import {
   approveScriptVersionAction,
   createScriptVersionAction,
+  requestScriptChangesAction,
   submitScriptForReviewAction,
   updateScriptDraftAction,
 } from "@/app/actions/scripts";
+import { RequestChangesButton } from "@/components/review/request-changes-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -62,6 +64,7 @@ export function ScriptEditorTab({
   scripts,
   canEdit,
   canApprove,
+  canRequestChanges,
 }: {
   projectId: string;
   episodeId: string;
@@ -69,6 +72,7 @@ export function ScriptEditorTab({
   scripts: ScriptRow[];
   canEdit: boolean;
   canApprove: boolean;
+  canRequestChanges: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -369,9 +373,31 @@ export function ScriptEditorTab({
                 </Button>
               )}
 
+              {selectedScript && selectedScript.status === "IN_REVIEW" && (
+                <RequestChangesButton
+                  itemLabel={`guion v${selectedScript.version_number}`}
+                  disabled={!canRequestChanges || isPending}
+                  disabledReason="Solo Producción, Dirección o QA piden cambios"
+                  onSubmit={(comments) =>
+                    requestScriptChangesAction({
+                      projectId,
+                      episodeId,
+                      scriptId: selectedScript.id,
+                      comments,
+                    })
+                  }
+                  onDone={() => {
+                    setFeedback({
+                      type: "success",
+                      message: `Cambios solicitados: v${selectedScript.version_number} vuelve a DRAFT.`,
+                    });
+                    router.refresh();
+                  }}
+                />
+              )}
+
               {selectedScript &&
-                (selectedScript.status === "DRAFT" ||
-                  selectedScript.status === "IN_REVIEW") && (
+                selectedScript.status === "IN_REVIEW" && (
                   <Button
                     type="button"
                     variant="default"

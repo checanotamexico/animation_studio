@@ -3,7 +3,11 @@ import { redirect } from "next/navigation";
 import { FolderKanban, Sparkles } from "lucide-react";
 import { ReviewInboxClient } from "@/components/review/review-inbox-client";
 import { Button } from "@/components/ui/button";
-import { getActiveWorkspaceContext } from "@/lib/auth/permissions";
+import {
+  canApproveContent,
+  canMakeReviewDecisions,
+  getActiveWorkspaceContext,
+} from "@/lib/auth/permissions";
 import { loadReviewInboxData } from "@/lib/review/queries";
 import { createClient } from "@/lib/supabase/server";
 
@@ -50,7 +54,11 @@ export default async function WorkspaceReviewInboxPage() {
         </div>
       </div>
 
-      <ReviewInboxClient data={data} />
+      <ReviewInboxClient
+        data={data}
+        canApprove={canApproveContent(context.role)}
+        canRequestChanges={canMakeReviewDecisions(context.role)}
+      />
     </div>
   );
 }

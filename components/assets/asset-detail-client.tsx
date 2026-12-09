@@ -18,11 +18,13 @@ import {
 } from "lucide-react";
 import {
   approveAssetVersionAction,
+  requestAssetChangesAction,
   submitAssetForReviewAction,
   updateAssetDraftLicenseAction,
   uploadAssetVersionAction,
   type AssetActionState,
 } from "@/app/actions/assets";
+import { RequestChangesButton } from "@/components/review/request-changes-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -95,6 +97,7 @@ export function AssetDetailClient({
   versions,
   canEdit,
   canApprove,
+  canRequestChanges,
 }: {
   projectId: string;
   assetGroupId: string;
@@ -102,6 +105,7 @@ export function AssetDetailClient({
   versions: AssetVersionView[];
   canEdit: boolean;
   canApprove: boolean;
+  canRequestChanges: boolean;
 }) {
   const router = useRouter();
   const [selectedAssetId, setSelectedAssetId] = useState<string>(
@@ -445,8 +449,30 @@ export function AssetDetailClient({
             </Button>
           )}
 
-          {(selectedAsset.status === "DRAFT" ||
-            selectedAsset.status === "IN_REVIEW") && (
+          {selectedAsset.status === "IN_REVIEW" && (
+            <RequestChangesButton
+              itemLabel={`v${selectedAsset.version_number}`}
+              disabled={!canRequestChanges || isPending}
+              disabledReason="Solo Producción, Dirección o QA piden cambios"
+              onSubmit={(comments) =>
+                requestAssetChangesAction({
+                  projectId,
+                  assetGroupId,
+                  assetId: selectedAsset.id,
+                  comments,
+                })
+              }
+              onDone={() => {
+                setFeedback({
+                  type: "success",
+                  message: `Cambios solicitados: v${selectedAsset.version_number} vuelve a DRAFT.`,
+                });
+                router.refresh();
+              }}
+            />
+          )}
+
+          {selectedAsset.status === "IN_REVIEW" && (
             <Button
               type="button"
               className="bg-emerald-600 hover:bg-emerald-500 text-white"

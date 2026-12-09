@@ -18,6 +18,18 @@ const authSchema = z.object({
     .min(6, "La contraseña debe tener al menos 6 caracteres."),
 });
 
+/**
+ * Solo se aceptan rutas internas (evita redirecciones abiertas).
+ */
+function safeNextPath(value: FormDataEntryValue | null): string | null {
+  if (typeof value !== "string") return null;
+  const next = value.trim();
+  if (!next.startsWith("/") || next.startsWith("//") || next.includes("\\")) {
+    return null;
+  }
+  return next;
+}
+
 export async function signInAction(
   _prevState: AuthActionState,
   formData: FormData,
@@ -41,7 +53,7 @@ export async function signInAction(
     return { error: error.message };
   }
 
-  redirect("/dashboard");
+  redirect(safeNextPath(formData.get("next")) ?? "/dashboard");
 }
 
 export async function signUpAction(
@@ -63,12 +75,17 @@ export async function signUpAction(
     headerStore.get("origin") ??
     (headerStore.get("host") ? `https://${headerStore.get("host")}` : undefined);
 
+  const next = safeNextPath(formData.get("next"));
+  const callback = next
+    ? `${origin}/auth/callback?next=${encodeURIComponent(next)}`
+    : `${origin}/auth/callback`;
+
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
     options: origin
       ? {
-          emailRedirectTo: `${origin}/auth/callback`,
+          emailRedirectTo: callback,
         }
       : undefined,
   });
@@ -78,7 +95,7 @@ export async function signUpAction(
   }
 
   if (data.session) {
-    redirect("/onboarding");
+    redirect(next ?? "/onboarding");
   }
 
   return {
