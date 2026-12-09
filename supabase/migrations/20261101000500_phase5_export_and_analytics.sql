@@ -1,6 +1,6 @@
 -- =============================================================================
 -- AI Animation Studio — Fase 5: Ensamble, Exportación del Master y Analítica
--- Archivo: supabase/migrations/0005_phase5_export_and_analytics.sql
+-- Archivo: supabase/migrations/20261101000500_phase5_export_and_analytics.sql
 -- Compatible con Supabase SQL Editor y Supabase CLI (`supabase db push`)
 -- =============================================================================
 

@@ -1,4 +1,4 @@
-# AI Animation Studio — MVP (Fase 1)
+# AI Animation Studio — MVP
 
 Plataforma web para coordinar producción audiovisual asistida por IA desde el brief hasta el master aprobado.
 
@@ -27,9 +27,22 @@ cp .env.example .env.local
 
 > **Seguridad:** Nunca agregues el prefijo `NEXT_PUBLIC_` a `SUPABASE_SERVICE_ROLE_KEY` ni a futuras API keys de proveedores de IA.
 
-### 3. Aplicar la migración SQL en Supabase
+### 3. Aplicar las migraciones SQL en Supabase
 
-Ejecuta el contenido de `supabase/migrations/0001_initial_schema.sql` en el **SQL Editor** de tu proyecto en Supabase (o usa `supabase db push` con Supabase CLI).
+Las migraciones viven en `supabase/migrations/` con prefijo de timestamp y se aplican en orden con Supabase CLI:
+
+```bash
+npx supabase@3.5.0 link --project-ref <tu-project-ref>
+npx supabase@3.5.0 db push
+```
+
+> **Proyectos donde ya se aplicaron las migraciones a mano (SQL Editor) o con los nombres antiguos `0001_…`–`0005_…`:** registra las versiones como aplicadas antes del primer `db push`, para que la CLI no intente re-ejecutarlas:
+>
+> ```bash
+> npx supabase@3.5.0 migration repair --status applied 20261101000000 20261101000100 20261101000200 20261101000300 20261101000400 20261101000500
+> ```
+>
+> Si el historial remoto aún contiene las versiones antiguas (`0001`…`0005`), márcalas primero como revertidas con `migration repair --status reverted 0001 0002 0003 0004 0005`. Haz un respaldo antes y pruébalo primero en *staging*.
 
 ### 4. Levantar en desarrollo
 
@@ -38,3 +51,41 @@ npm run dev
 ```
 
 Abre `http://localhost:3000`.
+
+## Desarrollo local con Supabase y datos semilla
+
+Requiere Docker. El stack local aplica todas las migraciones y `supabase/seed.sql`:
+
+```bash
+npx supabase@3.5.0 start
+npm run db:reset
+```
+
+Toma `API URL` y la clave anónima o *publishable* de `npx supabase@3.5.0 status` y colócalas en `.env.local`.
+
+El seed crea el workspace **Estudio Demo** con el proyecto piloto *El Michinoticiero* (episodio 1, 3 escenas, 2 personajes y 1 escenario) y un usuario por rol. Todos usan la contraseña `Studio-Demo-2026!`, que es **solo para uso local**:
+
+| Rol | Usuario |
+|---|---|
+| PRODUCER_ADMIN | `productor@studio.test` |
+| CREATIVE_DIRECTOR | `director@studio.test` |
+| WRITER | `guionista@studio.test` |
+| CHARACTER_DESIGNER | `disenador@studio.test` |
+| ANIMATOR_3D | `animador@studio.test` |
+| EDITOR | `editor@studio.test` |
+| QA_REVIEWER | `qa@studio.test` |
+| Otro workspace (pruebas de aislamiento) | `externo@otro-estudio.test` |
+
+> `supabase db push` no aplica el seed. Nunca lo ejecutes contra un proyecto remoto.
+
+## Pruebas
+
+| Capa | Comando | Ubicación |
+|---|---|---|
+| Unitarias (Vitest) | `npm run test:unit` | `tests/unit/` |
+| Base de datos (pgTAP: RLS, triggers, puertas de calidad) | `npm run test:db` (requiere el stack local) | `supabase/tests/database/` |
+| E2E (Playwright) | `npm run build && E2E_SUPABASE=1 npm run test:e2e` | `e2e/` |
+
+- Las pruebas pgTAP usan los helpers de `supabase/tests/database/00000-test-helpers.test.sql`. Por ejemplo, `tests.authenticate_as('qa@studio.test')` actúa como ese usuario bajo RLS.
+- Las pruebas E2E marcadas con `@supabase` se omiten si no se define `E2E_SUPABASE=1`.
+- La CI (`.github/workflows/ci.yml`) ejecuta en cada push: tipos, lint, pruebas unitarias, migraciones en limpio con `supabase db reset`, pgTAP y E2E contra Supabase local.

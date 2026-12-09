@@ -1,6 +1,6 @@
 -- =============================================================================
 -- AI Animation Studio — Fase 3: Motor Asíncrono, Cola de Trabajos y Adaptadores IA
--- Archivo: supabase/migrations/0003_phase3_ai_orchestration.sql
+-- Archivo: supabase/migrations/20261101000300_phase3_ai_orchestration.sql
 -- Compatible con Supabase SQL Editor y Supabase CLI (`supabase db push`)
 -- =============================================================================
 

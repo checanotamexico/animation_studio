@@ -64,7 +64,7 @@ export default async function OnboardingPage({
             <p className="text-xs text-red-200/80">
               Ejecuta{" "}
               <code className="font-mono">
-                supabase/migrations/0002_grant_authenticated_privileges.sql
+                supabase/migrations/20261101000100_grant_authenticated_privileges.sql
               </code>{" "}
               en el SQL Editor de Supabase y recarga esta página.
             </p>

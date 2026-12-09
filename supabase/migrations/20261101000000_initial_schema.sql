@@ -1,6 +1,6 @@
 -- =============================================================================
 -- AI Animation Studio — Fase 1: Migración Inicial
--- Archivo: supabase/migrations/0001_initial_schema.sql
+-- Archivo: supabase/migrations/20261101000000_initial_schema.sql
 -- Compatible con Supabase SQL Editor y Supabase CLI (`supabase db push`)
 -- =============================================================================
 

@@ -80,7 +80,7 @@ export async function createWorkspaceAction(
 
   if (auditResult.error) {
     return {
-      error: `Workspace creado, pero faltan permisos SQL en Supabase (${auditResult.error}). Ejecuta la migración 0002_grant_authenticated_privileges.sql en el SQL Editor.`,
+      error: `Workspace creado, pero faltan permisos SQL en Supabase (${auditResult.error}). Ejecuta la migración 20261101000100_grant_authenticated_privileges.sql en el SQL Editor.`,
     };
   }
 
