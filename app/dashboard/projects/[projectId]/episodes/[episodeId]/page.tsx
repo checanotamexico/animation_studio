@@ -3,12 +3,14 @@ import { notFound, redirect } from "next/navigation";
 import {
   Box,
   Calendar,
+  CheckCircle2,
   ChevronRight,
   Clock,
   Sparkles,
 } from "lucide-react";
 import { EpisodeStatusSelect } from "@/components/episodes/episode-status-select";
 import { EpisodeWorkspaceTabs } from "@/components/episodes/episode-workspace-tabs";
+import { QualityGatesCard } from "@/components/episodes/quality-gates-card";
 import type {
   SceneAssetOption,
   SceneWithDetails,
@@ -37,6 +39,7 @@ import {
   parseCreativeBrief,
   parseLockedTraits,
 } from "@/lib/domain/metadata";
+import { evaluateEpisodeQualityGates } from "@/lib/review/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -70,7 +73,7 @@ export default async function EpisodeDetailPage({
     notFound();
   }
 
-  const [scriptsRes, scenesRes, assetsRes, charactersRes, templatesRes] =
+  const [scriptsRes, scenesRes, assetsRes, charactersRes, templatesRes, qualityGates] =
     await Promise.all([
       supabase
         .from("scripts")
@@ -99,6 +102,7 @@ export default async function EpisodeDetailPage({
         .eq("workspace_id", project.workspace_id)
         .or(`project_id.is.null,project_id.eq.${project.id}`)
         .order("created_at", { ascending: false }),
+      evaluateEpisodeQualityGates(supabase, episode.id),
     ]);
 
   const scripts = scriptsRes.data ?? [];
@@ -295,9 +299,24 @@ export default async function EpisodeDetailPage({
                 Activos del proyecto
               </Link>
             </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/dashboard/projects/${project.id}/review`}>
+                <CheckCircle2 className="h-4 w-4" />
+                Bandeja de Revisión
+              </Link>
+            </Button>
           </div>
         </div>
       </div>
+
+      {/* Quality Gates Panel (FR-022 / AC-08) */}
+      <QualityGatesCard
+        projectId={project.id}
+        episodeId={episode.id}
+        episodeStatus={episode.status}
+        gates={qualityGates}
+        canApproveEpisode={canApprove}
+      />
 
       {/* Creative Brief Summary */}
       {(brief.objective ||

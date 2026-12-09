@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   Box,
+  CheckCircle2,
   Clapperboard,
   Film,
   Lock,
@@ -202,6 +203,14 @@ export default async function ProjectsPage() {
                             >
                               <Sparkles className="h-3.5 w-3.5" />
                               Producción
+                            </Link>
+                          </Button>
+                          <Button asChild variant="outline" size="sm">
+                            <Link
+                              href={`/dashboard/projects/${project.id}/review`}
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Revisión
                             </Link>
                           </Button>
                         </div>

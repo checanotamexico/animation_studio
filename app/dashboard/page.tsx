@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowRight,
   Box,
+  CheckCircle2,
   Film,
   FolderKanban,
   ShieldCheck,
@@ -93,9 +94,9 @@ export default async function DashboardOverviewPage() {
             {context.activeWorkspace.name}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Fase 3 activa: episodios, guiones versionados, biblioteca de activos
-            (FR-011) y motor asíncrono de generación IA con adaptadores
-            sustituibles.
+            Fase 4 activa: preproducción, biblioteca inmutable (FR-011), motor
+            asíncrono de generación IA, Centro de Revisión y Puertas de Calidad
+            (FR-022).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -117,6 +118,12 @@ export default async function DashboardOverviewPage() {
                 <Link href={`/dashboard/projects/${firstProject.id}/production`}>
                   <Sparkles className="h-4 w-4" />
                   Producción IA
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link href={`/dashboard/projects/${firstProject.id}/review`}>
+                  <CheckCircle2 className="h-4 w-4" />
+                  Revisión QA
                 </Link>
               </Button>
             </>

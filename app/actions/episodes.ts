@@ -9,6 +9,7 @@ import {
   EPISODE_MANAGEMENT_ROLES,
   requireProjectAccess,
 } from "@/lib/auth/permissions";
+import { evaluateEpisodeQualityGates } from "@/lib/review/queries";
 import type { EpisodeStatus } from "@/types/database";
 
 export interface EpisodeActionState {
@@ -207,6 +208,35 @@ export async function updateEpisodeStatusAction(input: {
 
     if (existing.status === parsed.data.status) {
       return {};
+    }
+
+    // Validar Puertas de Calidad (FR-022 / AC-08) antes de permitir APPROVED o EXPORTED
+    if (parsed.data.status === "APPROVED" || parsed.data.status === "EXPORTED") {
+      const gates = await evaluateEpisodeQualityGates(supabase, existing.id);
+      if (!gates.allPassed) {
+        const missing: string[] = [];
+        if (!gates.hasApprovedScript) missing.push("guion APPROVED");
+        if (!gates.allScenesApproved) {
+          missing.push(
+            gates.totalScenes === 0
+              ? "al menos 1 escena"
+              : `${gates.pendingScenes.length} escena(s) sin aprobar`,
+          );
+        }
+        if (!gates.allLinkedAssetsApproved) {
+          missing.push(
+            `${gates.unapprovedAssets.length} activo(s) vinculados sin aprobar`,
+          );
+        }
+        if (!gates.zeroCriticalDefects) {
+          missing.push(
+            `${gates.openCriticalDefects.length} defecto(s) CRITICAL abiertos`,
+          );
+        }
+        return {
+          error: `Bloqueado por Puertas de Calidad (FR-022): falta ${missing.join(", ")}.`,
+        };
+      }
     }
 
     const { error: updateError } = await supabase

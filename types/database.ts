@@ -54,9 +54,20 @@ export type GenerationTaskType =
   | "VIDEO_CLIP"
   | "VOICE_AUDIO";
 
-export type ReviewTargetType = "SCRIPT" | "ASSET" | "SCENE" | "EXPORT";
+export type ReviewTargetType =
+  | "SCRIPT"
+  | "ASSET"
+  | "SCENE"
+  | "EPISODE"
+  | "EXPORT";
 
-export type ReviewDecision = "APPROVED" | "CHANGES_REQUESTED" | "REJECTED";
+export type ReviewDecision =
+  | "APPROVED"
+  | "CHANGES_REQUESTED"
+  | "REJECTED"
+  | "COMMENTED";
+
+export type ReviewSeverity = "INFO" | "MINOR" | "CRITICAL";
 
 export type Database = {
   __InternalSupabase: {
@@ -702,8 +713,11 @@ export type Database = {
           workspace_id: string;
           target_type: ReviewTargetType;
           target_id: string;
+          generation_task_id: string | null;
           reviewer_id: string;
           decision: ReviewDecision;
+          severity: ReviewSeverity;
+          is_resolved: boolean;
           comments: string | null;
           created_at: string;
           updated_at: string;
@@ -714,8 +728,11 @@ export type Database = {
           workspace_id: string;
           target_type: ReviewTargetType;
           target_id: string;
+          generation_task_id?: string | null;
           reviewer_id: string;
           decision: ReviewDecision;
+          severity?: ReviewSeverity;
+          is_resolved?: boolean;
           comments?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -726,8 +743,11 @@ export type Database = {
           workspace_id?: string;
           target_type?: ReviewTargetType;
           target_id?: string;
+          generation_task_id?: string | null;
           reviewer_id?: string;
           decision?: ReviewDecision;
+          severity?: ReviewSeverity;
+          is_resolved?: boolean;
           comments?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -739,6 +759,13 @@ export type Database = {
             columns: ["workspace_id"];
             isOneToOne: false;
             referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "reviews_generation_task_id_fkey";
+            columns: ["generation_task_id"];
+            isOneToOne: false;
+            referencedRelation: "generation_tasks";
             referencedColumns: ["id"];
           },
         ];
@@ -821,6 +848,10 @@ export type Database = {
         Args: { p_object_name: string };
         Returns: string | null;
       };
+      check_episode_quality_gates: {
+        Args: { p_episode_id: string };
+        Returns: Json;
+      };
       create_workspace_with_admin: {
         Args: {
           p_name: string;
@@ -843,6 +874,7 @@ export type Database = {
       generation_task_type: GenerationTaskType;
       review_target_type: ReviewTargetType;
       review_decision: ReviewDecision;
+      review_severity: ReviewSeverity;
     };
     CompositeTypes: Record<string, never>;
   };

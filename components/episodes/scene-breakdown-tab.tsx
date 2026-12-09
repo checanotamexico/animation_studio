@@ -539,6 +539,15 @@ function SceneCard({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <Button asChild size="sm" variant="outline">
+              <Link
+                href={`/dashboard/projects/${projectId}/review/scenes/${scene.id}`}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                Revisar
+              </Link>
+            </Button>
+
             <GenerateSceneDialog
               projectId={projectId}
               projectStyle={projectStyle}
