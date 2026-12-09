@@ -7,7 +7,7 @@ test.describe("@supabase sesión y aislamiento (FR-001, NFR-003)", () => {
   test("el productor entra y ve el proyecto piloto", async ({ page }) => {
     await loginAs(page, SEED_USERS.productor);
     await page.goto("/dashboard/projects");
-    await expect(page.getByRole("heading", { name: "Proyectos" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Proyectos", exact: true })).toBeVisible();
     await expect(page.getByText("El Michinoticiero").first()).toBeVisible();
   });
 
@@ -20,7 +20,7 @@ test.describe("@supabase sesión y aislamiento (FR-001, NFR-003)", () => {
   test("un usuario de otro workspace no ve el proyecto piloto", async ({ page }) => {
     await loginAs(page, SEED_USERS.externo);
     await page.goto("/dashboard/projects");
-    await expect(page.getByRole("heading", { name: "Proyectos" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Proyectos", exact: true })).toBeVisible();
     await expect(page.getByText("El Michinoticiero")).toHaveCount(0);
   });
 });
