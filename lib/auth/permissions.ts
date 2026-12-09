@@ -308,3 +308,14 @@ export async function requireProjectAccess(
     project,
   };
 }
+
+export async function requireEpisodeInProject(
+  projectId: string,
+  episodeId: string,
+  supabase: SupabaseClient<Database>,
+) {
+  const { data, error } = await supabase.from("episodes").select("id")
+    .eq("id", episodeId).eq("project_id", projectId).maybeSingle();
+  if (error || !data) throw new AuthorizationError("Episodio no encontrado en este proyecto.");
+  return data;
+}

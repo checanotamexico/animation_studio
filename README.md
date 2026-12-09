@@ -38,3 +38,20 @@ npm run dev
 ```
 
 Abre `http://localhost:3000`.
+
+## Verificar Sprint 1
+
+Aplica las migraciones en orden de nombre sobre un Supabase de desarrollo. El historial
+existente tiene dos archivos con prefijo `0002`. Para una instancia local nueva creada
+con Supabase CLI, renumera esos archivos en una copia temporal conservando su orden.
+Si usas el SQL Editor, ejecuta cada archivo por separado en el orden indicado por el nombre completo.
+
+Configura `SUPABASE_SERVICE_ROLE_KEY` en el servidor para procesar tareas de generación
+y registrar credenciales rechazadas desde la aplicación. En Supabase Auth, habilita la
+escritura de auditoría en Postgres para que se copien los eventos de acceso.
+
+- Para pgTAP, ejecuta `supabase test db` desde el proyecto local con la suite de `supabase/tests`.
+- Para comparar roles, ejecuta `node --test tests/role-parity.test.mjs` con Node 24.
+- Para la prueba E2E, exporta las tres variables de Supabase local y `E1_APP_URL` con la URL local de Next.js.
+  Arranca Next.js con el mismo entorno y ejecuta `npx playwright install chromium` seguido de
+  `npx playwright test tests/sprint1.e2e.spec.mjs`. La prueba añade datos desechables a la instancia local.

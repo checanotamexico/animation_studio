@@ -1,5 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { z } from "zod";
+import { GENERATION_ROLES } from "@/lib/auth/roles";
 import { processGenerationTask } from "@/lib/ai/worker";
 import { createClient } from "@/lib/supabase/server";
 import { createWorkerSupabaseClient } from "@/lib/supabase/worker-client";
@@ -101,49 +102,34 @@ export async function POST(request: Request) {
     );
   }
 
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
+  const { data: memberships, error: membershipError } = await supabase
+    .from("workspace_members").select("workspace_id")
+    .eq("user_id", user.id).eq("status", "ACTIVE").in("role", GENERATION_ROLES);
+  if (membershipError) return NextResponse.json({ error: membershipError.message }, { status: 500 });
+  if (!memberships?.length) {
+    return NextResponse.json({ error: "No tienes permiso de generación." }, { status: 403 });
+  }
 
-  let targetTaskId = parsed.data.taskId;
+  const pending = supabase.from("generation_tasks").select("id")
+    .eq("status", "QUEUED").in("workspace_id", memberships.map((row) => row.workspace_id));
+  if (parsed.data.taskId) pending.eq("id", parsed.data.taskId);
+  const { data: task, error } = await pending.order("created_at").limit(1).maybeSingle();
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!task) {
+    return NextResponse.json({ processed: false, message: "No hay tareas en cola disponibles." });
+  }
 
-  if (!targetTaskId) {
-    const { data: nextTask } = await supabase
-      .from("generation_tasks")
-      .select("id")
-      .eq("status", "QUEUED")
-      .order("created_at", { ascending: true })
-      .limit(1)
-      .maybeSingle();
-
-    if (!nextTask) {
-      return NextResponse.json({
-        processed: false,
-        message: "No hay tareas QUEUED pendientes en tus workspaces.",
-      });
+  try {
+    const adminClient = createWorkerSupabaseClient();
+    if (parsed.data.async) {
+      after(async () => { await processGenerationTask(task.id, { supabase: adminClient }); });
+      return NextResponse.json({ accepted: true, taskId: task.id }, { status: 202 });
     }
-    targetTaskId = nextTask.id;
+    const result = await processGenerationTask(task.id, { supabase: adminClient });
+    return NextResponse.json({ processed: true, result });
+  } catch (error) {
+    return NextResponse.json({
+      error: error instanceof Error ? error.message : "No se pudo ejecutar el worker.",
+    }, { status: 500 });
   }
-
-  if (parsed.data.async) {
-    const idToRun = targetTaskId;
-    const accessToken = session?.access_token;
-    after(async () => {
-      await processGenerationTask(idToRun, {
-        accessToken,
-        actorUserId: user.id,
-      });
-    });
-    return NextResponse.json(
-      { accepted: true, taskId: idToRun },
-      { status: 202 },
-    );
-  }
-
-  const result = await processGenerationTask(targetTaskId, {
-    supabase,
-    actorUserId: user.id,
-  });
-
-  return NextResponse.json({ processed: true, result });
 }

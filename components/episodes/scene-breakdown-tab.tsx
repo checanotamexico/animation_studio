@@ -26,6 +26,7 @@ import {
   reorderSceneAction,
   unlinkAssetFromSceneAction,
   updateSceneAction,
+  changeSceneStatusAction,
   type SceneActionState,
 } from "@/app/actions/scenes";
 import { Badge } from "@/components/ui/badge";
@@ -63,7 +64,6 @@ import type { ProviderAvailabilityInfo } from "@/lib/ai/providers";
 import {
   ASSET_TYPE_LABELS,
   formatDuration,
-  SCENE_STATUS_ORDER,
 } from "@/lib/domain/metadata";
 import type { SceneStatus, Tables } from "@/types/database";
 
@@ -365,7 +365,6 @@ function SceneCard({
   const [editDuration, setEditDuration] = useState(
     scene.duration_sec ? String(scene.duration_sec) : "",
   );
-  const [editStatus, setEditStatus] = useState<SceneStatus>(scene.status);
 
   // Inline add shot state
   const [shotType, setShotType] = useState("");
@@ -429,7 +428,6 @@ function SceneCard({
         action: editAction,
         dialogue: editDialogue,
         durationSec: editDuration,
-        status: editStatus,
       });
       if (res.error) {
         setError(res.error);
@@ -548,6 +546,22 @@ function SceneCard({
               </Link>
             </Button>
 
+            {canEdit && (scene.status === "DRAFT" || scene.status === "READY_TO_GENERATE") && (
+              <Button size="sm" variant="outline" disabled={isPending} onClick={() => {
+                setError(null);
+                startTransition(async () => {
+                  const result = await changeSceneStatusAction({
+                    projectId, episodeId, sceneId: scene.id,
+                    status: scene.status === "DRAFT" ? "READY_TO_GENERATE" : "DRAFT",
+                  });
+                  if (result.error) setError(result.error);
+                  else router.refresh();
+                });
+              }}>
+                {scene.status === "DRAFT" ? "Marcar lista para generar" : "Volver a borrador"}
+              </Button>
+            )}
+
             <GenerateSceneDialog
               projectId={projectId}
               projectStyle={projectStyle}
@@ -600,30 +614,11 @@ function SceneCard({
                   <DialogHeader>
                     <DialogTitle>Editar Escena #{scene.order_index}</DialogTitle>
                     <DialogDescription>
-                      Actualiza la descripción, acción, diálogo, duración y
-                      estado de la escena.
+                      Actualiza la descripción, acción, diálogo y duración de la escena.
                     </DialogDescription>
                   </DialogHeader>
                   <div className="space-y-4">
                     <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="space-y-2">
-                        <Label>Estado</Label>
-                        <Select
-                          value={editStatus}
-                          onValueChange={(v) => setEditStatus(v as SceneStatus)}
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {SCENE_STATUS_ORDER.map((st) => (
-                              <SelectItem key={st} value={st}>
-                                {st}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
                       <div className="space-y-2">
                         <Label>Duración (seg)</Label>
                         <Input

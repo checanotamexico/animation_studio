@@ -62,6 +62,7 @@ export type ReviewTargetType =
   | "EXPORT";
 
 export type ReviewDecision =
+  | "QA_RECOMMENDED"
   | "APPROVED"
   | "CHANGES_REQUESTED"
   | "REJECTED"
@@ -304,6 +305,7 @@ export type Database = {
           action: string | null;
           dialogue: string | null;
           status: SceneStatus;
+          approved_task_id: string | null;
           created_at: string;
           updated_at: string;
           created_by: string | null;
@@ -317,6 +319,7 @@ export type Database = {
           action?: string | null;
           dialogue?: string | null;
           status?: SceneStatus;
+          approved_task_id?: string | null;
           created_at?: string;
           updated_at?: string;
           created_by?: string | null;
@@ -330,6 +333,7 @@ export type Database = {
           action?: string | null;
           dialogue?: string | null;
           status?: SceneStatus;
+          approved_task_id?: string | null;
           created_at?: string;
           updated_at?: string;
           created_by?: string | null;
@@ -725,6 +729,8 @@ export type Database = {
           decision: ReviewDecision;
           severity: ReviewSeverity;
           is_resolved: boolean;
+          resolved_by: string | null;
+          resolved_at: string | null;
           comments: string | null;
           created_at: string;
           updated_at: string;
@@ -740,6 +746,8 @@ export type Database = {
           decision: ReviewDecision;
           severity?: ReviewSeverity;
           is_resolved?: boolean;
+          resolved_by?: string | null;
+          resolved_at?: string | null;
           comments?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -755,6 +763,8 @@ export type Database = {
           decision?: ReviewDecision;
           severity?: ReviewSeverity;
           is_resolved?: boolean;
+          resolved_by?: string | null;
+          resolved_at?: string | null;
           comments?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -868,7 +878,7 @@ export type Database = {
       audit_logs: {
         Row: {
           id: string;
-          workspace_id: string;
+          workspace_id: string | null;
           user_id: string | null;
           action: string;
           entity_type: string;
@@ -892,7 +902,7 @@ export type Database = {
         };
         Update: {
           id?: string;
-          workspace_id?: string;
+          workspace_id?: string | null;
           user_id?: string | null;
           action?: string;
           entity_type?: string;
@@ -915,6 +925,32 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      submit_scene_review: {
+        Args: { p_scene_id: string; p_task_id: string | null; p_decision: ReviewDecision; p_severity: ReviewSeverity; p_comments: string };
+        Returns: string;
+      };
+      approve_review_target: {
+        Args: { p_target_type: ReviewTargetType; p_target_id: string; p_comments: string | null };
+        Returns: string | null;
+      };
+      approve_export: {
+        Args: { p_export_id: string; p_comments: string };
+        Returns: string;
+      };
+      stage_episode_export: {
+        Args: {
+          p_project_id: string; p_episode_id: string; p_version: number; p_preset: string;
+          p_format: string; p_resolution: string; p_destination: string; p_master_uri: string;
+          p_bundle_uri: string; p_duration: number; p_metadata: Json;
+        };
+        Returns: string;
+      };
+      log_password_sign_in_failure: { Args: Record<PropertyKey, never>; Returns: undefined };
+      cancel_generation_task: { Args: { p_task_id: string }; Returns: undefined };
+      log_event: {
+        Args: { p_workspace_id: string; p_action: string; p_entity_type: string; p_entity_id: string; p_metadata: Json };
+        Returns: undefined;
+      };
       is_active_workspace_member: {
         Args: { p_workspace_id: string };
         Returns: boolean;

@@ -1,107 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/types/database";
 
-export type AuditAction =
-  | "WORKSPACE_CREATED"
-  | "PROJECT_CREATED"
-  | "PROJECT_STATUS_CHANGED"
-  | "PROJECT_ARCHIVED"
-  | "EPISODE_CREATED"
-  | "EPISODE_STATUS_CHANGED"
-  | "EPISODE_UPDATED"
-  | "SCRIPT_VERSION_CREATED"
-  | "SCRIPT_UPDATED"
-  | "SCRIPT_STATUS_CHANGED"
-  | "SCRIPT_APPROVED"
-  | "SCENE_CREATED"
-  | "SCENE_UPDATED"
-  | "SCENE_REORDERED"
-  | "SCENE_DELETED"
-  | "SHOT_CREATED"
-  | "SHOT_DELETED"
-  | "SCENE_ASSET_LINKED"
-  | "SCENE_ASSET_UNLINKED"
-  | "CHARACTER_CREATED"
-  | "CHARACTER_UPDATED"
-  | "ASSET_UPLOADED"
-  | "ASSET_VERSION_UPLOADED"
-  | "ASSET_UPDATED"
-  | "ASSET_STATUS_CHANGED"
-  | "ASSET_APPROVED"
-  | "GENERATION_STARTED"
-  | "GENERATION_COMPLETED"
-  | "GENERATION_FAILED"
-  | "GENERATION_CANCELLED"
-  | "GENERATION_RETRIED"
-  | "GENERATION_PROMOTED_TO_ASSET"
-  | "PROMPT_TEMPLATE_CREATED"
-  | "PROMPT_TEMPLATE_DELETED"
-  | "SCENE_APPROVED"
-  | "SCENE_CHANGES_REQUESTED"
-  | "SCENE_REVIEW_COMMENTED"
-  | "REVIEW_DEFECT_RESOLVED"
-  | "EPISODE_APPROVED"
-  | "EXPORT_CREATED"
-  | "EXPORT_APPROVED"
-  | "EXPORT_COMPLETED"
-  | (string & {});
-
-export type AuditEntityType =
-  | "workspace"
-  | "workspace_member"
-  | "project"
-  | "episode"
-  | "script"
-  | "scene"
-  | "shot"
-  | "character"
-  | "asset"
-  | "scene_asset_link"
-  | "generation_task"
-  | "prompt_template"
-  | "review"
-  | "export"
-  | (string & {});
-
-export interface LogAuditEventParams {
-  workspaceId: string;
-  userId: string;
-  action: AuditAction;
-  entityType: AuditEntityType;
-  entityId: string;
-  metadata?: Record<string, Json | undefined>;
-}
-
-/**
- * Inserta un evento inmutable en `public.audit_logs`.
- * Utiliza el cliente de Supabase autenticado del servidor (respetando RLS).
- */
 export async function logAuditEvent(
   supabase: SupabaseClient<Database>,
-  params: LogAuditEventParams,
+  params: { workspaceId: string; exportId: string; metadata?: Json },
 ): Promise<{ error: string | null }> {
-  const { workspaceId, userId, action, entityType, entityId, metadata = {} } =
-    params;
-
-  const { error } = await supabase.from("audit_logs").insert({
-    workspace_id: workspaceId,
-    user_id: userId,
-    action,
-    entity_type: entityType,
-    entity_id: entityId,
-    metadata,
-    created_by: userId,
+  const { error } = await supabase.rpc("log_event", {
+    p_workspace_id: params.workspaceId,
+    p_action: "EXPORT_DOWNLOADED",
+    p_entity_type: "export",
+    p_entity_id: params.exportId,
+    p_metadata: params.metadata ?? {},
   });
-
-  if (error) {
-    console.error("[audit] Error registrando audit_log:", {
-      action,
-      entityType,
-      entityId,
-      message: error.message,
-    });
-    return { error: error.message };
-  }
-
-  return { error: null };
+  return { error: error?.message ?? null };
 }

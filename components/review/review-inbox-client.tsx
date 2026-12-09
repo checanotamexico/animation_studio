@@ -338,6 +338,9 @@ export function ReviewInboxClient({
                         <Clock className="h-3.5 w-3.5" />
                         {formatDuration(item.scene.duration_sec)}
                       </span>
+                      {item.qaRecommended && (
+                        <Badge variant="outline">Recomendada por QA</Badge>
+                      )}
                       {item.latestReview?.comments && (
                         <span className="truncate max-w-md italic">
                           Última nota: &ldquo;{item.latestReview.comments}&rdquo;

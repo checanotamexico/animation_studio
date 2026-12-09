@@ -2,13 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { logAuditEvent } from "@/lib/audit";
 import {
   AuthorizationError,
   requireProjectAccess,
+  requireEpisodeInProject,
   SCENE_EDIT_ROLES,
 } from "@/lib/auth/permissions";
-import type { SceneStatus } from "@/types/database";
 
 export interface SceneActionState {
   error?: string;
@@ -48,14 +47,18 @@ const updateSceneSchema = z.object({
   description: z.string().trim().min(2, "La descripción es requerida.").max(1000),
   action: z.string().trim().max(1500).optional().default(""),
   dialogue: z.string().trim().max(2000).optional().default(""),
-  status: z.enum([
-    "DRAFT",
-    "READY_TO_GENERATE",
-    "GENERATING",
-    "IN_REVIEW",
-    "CHANGES_REQUESTED",
-    "APPROVED",
-  ]),
+});
+
+const sceneScopeSchema = z.object({
+  projectId: z.string().uuid(),
+  episodeId: z.string().uuid(),
+  sceneId: z.string().uuid(),
+});
+const reorderSceneSchema = sceneScopeSchema.extend({ direction: z.enum(["up", "down"]) });
+const sceneAssetSchema = sceneScopeSchema.extend({ assetId: z.string().uuid() });
+const deleteShotSchema = sceneScopeSchema.extend({ shotId: z.string().uuid() });
+const changeSceneStatusSchema = sceneScopeSchema.extend({
+  status: z.enum(["DRAFT", "READY_TO_GENERATE"]),
 });
 
 const createShotSchema = z.object({
@@ -90,10 +93,11 @@ export async function createSceneAction(
   }
 
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase, user } = await requireProjectAccess(
       parsed.data.projectId,
       SCENE_EDIT_ROLES,
     );
+    await requireEpisodeInProject(parsed.data.projectId, parsed.data.episodeId, supabase);
 
     const { data: episode } = await supabase
       .from("episodes")
@@ -135,20 +139,6 @@ export async function createSceneAction(
       return { error: error?.message ?? "No se pudo crear la escena." };
     }
 
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "SCENE_CREATED",
-      entityType: "scene",
-      entityId: scene.id,
-      metadata: {
-        project_id: parsed.data.projectId,
-        episode_id: parsed.data.episodeId,
-        order_index: scene.order_index,
-        duration_sec: scene.duration_sec,
-      },
-    });
-
     revalidatePath(
       `/dashboard/projects/${parsed.data.projectId}/episodes/${parsed.data.episodeId}`,
     );
@@ -170,7 +160,6 @@ export async function updateSceneAction(input: {
   description: string;
   action?: string;
   dialogue?: string;
-  status: SceneStatus;
 }): Promise<{ error?: string; success?: boolean }> {
   const parsed = updateSceneSchema.safeParse({
     ...input,
@@ -184,10 +173,11 @@ export async function updateSceneAction(input: {
   }
 
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase } = await requireProjectAccess(
       parsed.data.projectId,
       SCENE_EDIT_ROLES,
     );
+    await requireEpisodeInProject(parsed.data.projectId, parsed.data.episodeId, supabase);
 
     const { data: existing } = await supabase
       .from("scenes")
@@ -207,28 +197,12 @@ export async function updateSceneAction(input: {
         description: parsed.data.description,
         action: parsed.data.action || null,
         dialogue: parsed.data.dialogue || null,
-        status: parsed.data.status,
       })
       .eq("id", existing.id);
 
     if (error) {
       return { error: error.message };
     }
-
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "SCENE_UPDATED",
-      entityType: "scene",
-      entityId: existing.id,
-      metadata: {
-        project_id: parsed.data.projectId,
-        episode_id: parsed.data.episodeId,
-        order_index: existing.order_index,
-        previous_status: existing.status,
-        new_status: parsed.data.status,
-      },
-    });
 
     revalidatePath(
       `/dashboard/projects/${parsed.data.projectId}/episodes/${parsed.data.episodeId}`,
@@ -249,11 +223,15 @@ export async function reorderSceneAction(input: {
   sceneId: string;
   direction: "up" | "down";
 }): Promise<{ error?: string }> {
+  const parsed = reorderSceneSchema.safeParse(input);
+  if (!parsed.success) return { error: "Datos inválidos." };
+
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase } = await requireProjectAccess(
       input.projectId,
       SCENE_EDIT_ROLES,
     );
+    await requireEpisodeInProject(input.projectId, input.episodeId, supabase);
 
     const { data: scenes, error: fetchError } = await supabase
       .from("scenes")
@@ -293,20 +271,6 @@ export async function reorderSceneAction(input: {
       }
     }
 
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "SCENE_REORDERED",
-      entityType: "scene",
-      entityId: input.sceneId,
-      metadata: {
-        project_id: input.projectId,
-        episode_id: input.episodeId,
-        direction: input.direction,
-        new_order_index: targetIdx + 1,
-      },
-    });
-
     revalidatePath(
       `/dashboard/projects/${input.projectId}/episodes/${input.episodeId}`,
     );
@@ -325,11 +289,15 @@ export async function deleteSceneAction(input: {
   episodeId: string;
   sceneId: string;
 }): Promise<{ error?: string }> {
+  const parsed = sceneScopeSchema.safeParse(input);
+  if (!parsed.success) return { error: "Datos inválidos." };
+
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase } = await requireProjectAccess(
       input.projectId,
       SCENE_EDIT_ROLES,
     );
+    await requireEpisodeInProject(input.projectId, input.episodeId, supabase);
 
     const { error } = await supabase
       .from("scenes")
@@ -358,18 +326,6 @@ export async function deleteSceneAction(input: {
         }
       }
     }
-
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "SCENE_DELETED",
-      entityType: "scene",
-      entityId: input.sceneId,
-      metadata: {
-        project_id: input.projectId,
-        episode_id: input.episodeId,
-      },
-    });
 
     revalidatePath(
       `/dashboard/projects/${input.projectId}/episodes/${input.episodeId}`,
@@ -405,10 +361,11 @@ export async function createShotAction(input: {
   }
 
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase, user } = await requireProjectAccess(
       parsed.data.projectId,
       SCENE_EDIT_ROLES,
     );
+    await requireEpisodeInProject(parsed.data.projectId, parsed.data.episodeId, supabase);
 
     const { data: scene } = await supabase
       .from("scenes")
@@ -438,21 +395,6 @@ export async function createShotAction(input: {
       return { error: error?.message ?? "No se pudo agregar la toma." };
     }
 
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "SHOT_CREATED",
-      entityType: "shot",
-      entityId: shot.id,
-      metadata: {
-        project_id: parsed.data.projectId,
-        episode_id: parsed.data.episodeId,
-        scene_id: parsed.data.sceneId,
-        shot_type: shot.shot_type,
-        camera_lens: shot.camera_lens,
-      },
-    });
-
     revalidatePath(
       `/dashboard/projects/${parsed.data.projectId}/episodes/${parsed.data.episodeId}`,
     );
@@ -472,11 +414,19 @@ export async function deleteShotAction(input: {
   sceneId: string;
   shotId: string;
 }): Promise<{ error?: string }> {
+  const parsed = deleteShotSchema.safeParse(input);
+  if (!parsed.success) return { error: "Datos inválidos." };
+
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase } = await requireProjectAccess(
       input.projectId,
       SCENE_EDIT_ROLES,
     );
+    await requireEpisodeInProject(input.projectId, input.episodeId, supabase);
+
+    const { data: scene } = await supabase.from("scenes").select("id")
+      .eq("id", input.sceneId).eq("episode_id", input.episodeId).maybeSingle();
+    if (!scene) return { error: "Escena no encontrada en este episodio." };
 
     const { error } = await supabase
       .from("shots")
@@ -487,19 +437,6 @@ export async function deleteShotAction(input: {
     if (error) {
       return { error: error.message };
     }
-
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "SHOT_DELETED",
-      entityType: "shot",
-      entityId: input.shotId,
-      metadata: {
-        project_id: input.projectId,
-        episode_id: input.episodeId,
-        scene_id: input.sceneId,
-      },
-    });
 
     revalidatePath(
       `/dashboard/projects/${input.projectId}/episodes/${input.episodeId}`,
@@ -524,11 +461,15 @@ export async function linkAssetToSceneAction(input: {
   sceneId: string;
   assetId: string;
 }): Promise<{ error?: string; success?: boolean }> {
+  const parsed = sceneAssetSchema.safeParse(input);
+  if (!parsed.success) return { error: "Datos inválidos." };
+
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase, user } = await requireProjectAccess(
       input.projectId,
       SCENE_EDIT_ROLES,
     );
+    await requireEpisodeInProject(input.projectId, input.episodeId, supabase);
 
     const [sceneRes, assetRes] = await Promise.all([
       supabase
@@ -565,25 +506,6 @@ export async function linkAssetToSceneAction(input: {
       return { error: error.message };
     }
 
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "SCENE_ASSET_LINKED",
-      entityType: "scene_asset_link",
-      entityId: input.sceneId,
-      metadata: {
-        project_id: input.projectId,
-        episode_id: input.episodeId,
-        scene_id: input.sceneId,
-        scene_order: sceneRes.data.order_index,
-        asset_id: assetRes.data.id,
-        asset_name: assetRes.data.name,
-        asset_type: assetRes.data.type,
-        asset_version: assetRes.data.version_number,
-        asset_status: assetRes.data.status,
-      },
-    });
-
     revalidatePath(
       `/dashboard/projects/${input.projectId}/episodes/${input.episodeId}`,
     );
@@ -603,11 +525,19 @@ export async function unlinkAssetFromSceneAction(input: {
   sceneId: string;
   assetId: string;
 }): Promise<{ error?: string }> {
+  const parsed = sceneAssetSchema.safeParse(input);
+  if (!parsed.success) return { error: "Datos inválidos." };
+
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase } = await requireProjectAccess(
       input.projectId,
       SCENE_EDIT_ROLES,
     );
+    await requireEpisodeInProject(input.projectId, input.episodeId, supabase);
+
+    const { data: scene } = await supabase.from("scenes").select("id")
+      .eq("id", input.sceneId).eq("episode_id", input.episodeId).maybeSingle();
+    if (!scene) return { error: "Escena no encontrada en este episodio." };
 
     const { error } = await supabase
       .from("scene_asset_links")
@@ -619,20 +549,6 @@ export async function unlinkAssetFromSceneAction(input: {
       return { error: error.message };
     }
 
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "SCENE_ASSET_UNLINKED",
-      entityType: "scene_asset_link",
-      entityId: input.sceneId,
-      metadata: {
-        project_id: input.projectId,
-        episode_id: input.episodeId,
-        scene_id: input.sceneId,
-        asset_id: input.assetId,
-      },
-    });
-
     revalidatePath(
       `/dashboard/projects/${input.projectId}/episodes/${input.episodeId}`,
     );
@@ -643,5 +559,24 @@ export async function unlinkAssetFromSceneAction(input: {
       return { error: err.message };
     }
     return { error: "Error inesperado al desvincular el activo." };
+  }
+}
+
+export async function changeSceneStatusAction(input: z.input<typeof changeSceneStatusSchema>) {
+  const parsed = changeSceneStatusSchema.safeParse(input);
+  if (!parsed.success) return { error: "Datos inválidos." };
+  const { projectId, episodeId, sceneId, status } = parsed.data;
+  try {
+    const { supabase } = await requireProjectAccess(projectId, SCENE_EDIT_ROLES);
+    await requireEpisodeInProject(projectId, episodeId, supabase);
+    const { data, error } = await supabase.from("scenes").update({ status })
+      .eq("id", sceneId).eq("episode_id", episodeId)
+      .eq("status", status === "DRAFT" ? "READY_TO_GENERATE" : "DRAFT")
+      .select("id").maybeSingle();
+    if (error || !data) return { error: error?.message ?? "La escena cambió de estado." };
+    revalidatePath("/dashboard/projects/" + projectId + "/episodes/" + episodeId);
+    return { success: true };
+  } catch (error) {
+    return { error: error instanceof AuthorizationError ? error.message : "No se pudo cambiar el estado." };
   }
 }

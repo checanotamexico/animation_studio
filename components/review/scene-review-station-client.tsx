@@ -92,9 +92,13 @@ function decisionBadgeVariant(decision: ReviewDecision) {
 export function SceneReviewStationClient({
   data,
   canDecide,
+  canReview,
+  canRecommend,
 }: {
   data: SceneReviewStationData;
   canDecide: boolean;
+  canReview: boolean;
+  canRecommend: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -110,7 +114,7 @@ export function SceneReviewStationClient({
     defaultSelectedOutput,
   );
   const [mode, setMode] = useState<
-    "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED"
+    "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "QA_RECOMMENDED"
   >(canDecide ? "APPROVED" : "COMMENTED");
   const [severity, setSeverity] = useState<ReviewSeverity>("MINOR");
   const [comments, setComments] = useState<string>("");
@@ -125,7 +129,7 @@ export function SceneReviewStationClient({
     null;
 
   function handleModeChange(
-    nextMode: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED",
+    nextMode: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "QA_RECOMMENDED",
   ) {
     setMode(nextMode);
     setFeedback(null);
@@ -145,7 +149,7 @@ export function SceneReviewStationClient({
         sceneId: data.scene.id,
         generationTaskId: selectedOutput?.task.id ?? null,
         decision: mode,
-        severity: mode === "APPROVED" ? "INFO" : severity,
+        severity: mode === "APPROVED" || mode === "QA_RECOMMENDED" || !canReview ? "INFO" : severity,
         comments,
       });
 
@@ -158,7 +162,9 @@ export function SceneReviewStationClient({
             ? `Escena #${data.scene.order_index} APROBADA${selectedOutput ? ` con salida #${selectedOutput.task.attempt_number}` : ""}.`
             : mode === "CHANGES_REQUESTED"
               ? `Cambios solicitados (${severity}). La escena pasó a CHANGES_REQUESTED.`
-              : `Observación QA (${severity}) registrada en el historial.`;
+              : mode === "QA_RECOMMENDED"
+                ? "Recomendación de QA registrada."
+                : "Comentario registrado en el historial.";
         setFeedback({ type: "success", message: msg });
         router.refresh();
       }
@@ -493,15 +499,6 @@ export function SceneReviewStationClient({
             </CardHeader>
 
             <CardContent className="space-y-4">
-              {!canDecide && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-                  Tu rol permite agregar comentarios QA. Solo{" "}
-                  <code className="font-mono">CREATIVE_DIRECTOR</code>,{" "}
-                  <code className="font-mono">PRODUCER_ADMIN</code> o{" "}
-                  <code className="font-mono">QA_REVIEWER</code> pueden aprobar
-                  o solicitar cambios.
-                </div>
-              )}
 
               {feedback && (
                 <div
@@ -517,7 +514,7 @@ export function SceneReviewStationClient({
               )}
 
               {/* Mode Selector */}
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
                   onClick={() => handleModeChange("APPROVED")}
@@ -557,6 +554,12 @@ export function SceneReviewStationClient({
                   <MessageSquare className="h-4 w-4" />
                   Comentar
                 </button>
+                {canRecommend && (
+                  <Button type="button" variant="outline" aria-pressed={mode === "QA_RECOMMENDED"}
+                    disabled={isPending} onClick={() => handleModeChange("QA_RECOMMENDED")}>
+                    Recomendar aprobación
+                  </Button>
+                )}
               </div>
 
               <form onSubmit={handleSubmitDecision} className="space-y-4">
@@ -571,7 +574,7 @@ export function SceneReviewStationClient({
                   </div>
                 )}
 
-                {mode !== "APPROVED" && (
+                {canReview && mode !== "APPROVED" && mode !== "QA_RECOMMENDED" && (
                   <div className="space-y-1.5">
                     <Label>Severidad QA</Label>
                     <Select
@@ -645,6 +648,8 @@ export function SceneReviewStationClient({
                     "Confirmar Aprobación de Escena"
                   ) : mode === "CHANGES_REQUESTED" ? (
                     "Solicitar Cambios (CHANGES_REQUESTED)"
+                  ) : mode === "QA_RECOMMENDED" ? (
+                    "Registrar recomendación de QA"
                   ) : (
                     "Registrar Comentario / Defecto QA"
                   )}
@@ -689,7 +694,7 @@ export function SceneReviewStationClient({
                               variant={decisionBadgeVariant(rev.decision)}
                               className="font-mono text-[10px]"
                             >
-                              {rev.decision}
+                              {rev.decision === "QA_RECOMMENDED" ? "Recomendada por QA" : rev.decision}
                             </Badge>
                             <Badge
                               variant={severityBadgeVariant(rev.severity)}
@@ -734,7 +739,7 @@ export function SceneReviewStationClient({
                             )}
                           </div>
 
-                          {needsResolution && canDecide && (
+                          {needsResolution && canReview && (
                             <Button
                               type="button"
                               size="sm"

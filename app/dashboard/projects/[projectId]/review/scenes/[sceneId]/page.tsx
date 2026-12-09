@@ -5,6 +5,7 @@ import { SceneReviewStationClient } from "@/components/review/scene-review-stati
 import {
   AuthorizationError,
   canMakeReviewDecisions,
+  canApproveContent,
   requireProjectAccess,
 } from "@/lib/auth/permissions";
 import { loadSceneReviewStationData } from "@/lib/review/queries";
@@ -67,7 +68,9 @@ export default async function SceneReviewStationPage({
 
       <SceneReviewStationClient
         data={stationData}
-        canDecide={canMakeReviewDecisions(role)}
+        canDecide={canApproveContent(role)}
+        canReview={canMakeReviewDecisions(role)}
+        canRecommend={role === "QA_REVIEWER"}
       />
     </div>
   );

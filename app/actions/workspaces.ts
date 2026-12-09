@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { logAuditEvent } from "@/lib/audit";
 import { WORKSPACE_COOKIE_NAME } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 
@@ -65,24 +64,6 @@ export async function createWorkspaceAction(
     };
   }
 
-  const auditResult = await logAuditEvent(supabase, {
-    workspaceId: workspace.id,
-    userId: user.id,
-    action: "WORKSPACE_CREATED",
-    entityType: "workspace",
-    entityId: workspace.id,
-    metadata: {
-      name: workspace.name,
-      plan: workspace.plan,
-      initial_role: "PRODUCER_ADMIN",
-    },
-  });
-
-  if (auditResult.error) {
-    return {
-      error: `Workspace creado, pero faltan permisos SQL en Supabase (${auditResult.error}). Ejecuta la migración 0002_grant_authenticated_privileges.sql en el SQL Editor.`,
-    };
-  }
 
   const cookieStore = await cookies();
   cookieStore.set(WORKSPACE_COOKIE_NAME, workspace.id, {

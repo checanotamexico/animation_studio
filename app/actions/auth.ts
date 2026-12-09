@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { createWorkerSupabaseClient } from "@/lib/supabase/worker-client";
 import { WORKSPACE_COOKIE_NAME } from "@/lib/auth/permissions";
 
 export interface AuthActionState {
@@ -38,6 +39,10 @@ export async function signInAction(
   });
 
   if (error) {
+    if (error.code === "invalid_credentials" && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+      const { error: auditError } = await createWorkerSupabaseClient().rpc("log_password_sign_in_failure");
+      if (auditError) console.error("[auth] No se pudo auditar el intento rechazado:", auditError.code);
+    }
     return { error: error.message };
   }
 

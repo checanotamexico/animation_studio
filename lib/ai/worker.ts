@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAIAdapter } from "@/lib/ai/registry";
-import { logAuditEvent } from "@/lib/audit";
 import { STUDIO_ASSETS_BUCKET } from "@/lib/domain/metadata";
 import { createWorkerSupabaseClient } from "@/lib/supabase/worker-client";
 import type { Database, Json } from "@/types/database";
@@ -24,12 +23,10 @@ export async function processGenerationTask(
   taskId: string,
   options?: {
     supabase?: SupabaseClient<Database>;
-    accessToken?: string;
-    actorUserId?: string;
   },
 ): Promise<ProcessTaskResult> {
   const supabase =
-    options?.supabase ?? createWorkerSupabaseClient(options?.accessToken);
+    options?.supabase ?? createWorkerSupabaseClient();
 
   const startedAtIso = new Date().toISOString();
 
@@ -56,9 +53,6 @@ export async function processGenerationTask(
     // Ya fue reclamada, completada, fallida o cancelada
     return { taskId, outcome: "SKIPPED" };
   }
-
-  const actorUserId =
-    options?.actorUserId ?? claimedTask.created_by ?? "";
 
   try {
     // Sincronizar estado de la escena a GENERATING
@@ -91,13 +85,13 @@ export async function processGenerationTask(
     let resultUri = output.resultUri ?? null;
 
     if (output.generatedBinary) {
-      const storagePath = `${claimedTask.workspace_id}/generations/${claimedTask.id}/${Date.now()}-output.${output.generatedBinary.extension}`;
+      const storagePath = `${claimedTask.workspace_id}/generations/${claimedTask.id}/${crypto.randomUUID()}-output.${output.generatedBinary.extension}`;
 
       const { error: uploadError } = await supabase.storage
         .from(STUDIO_ASSETS_BUCKET)
         .upload(storagePath, output.generatedBinary.data, {
           contentType: output.generatedBinary.contentType,
-          upsert: true,
+          upsert: false,
         });
 
       if (uploadError) {
@@ -154,25 +148,6 @@ export async function processGenerationTask(
         .in("status", ["GENERATING", "DRAFT", "READY_TO_GENERATE"]);
     }
 
-    if (actorUserId) {
-      await logAuditEvent(supabase, {
-        workspaceId: claimedTask.workspace_id,
-        userId: actorUserId,
-        action: "GENERATION_COMPLETED",
-        entityType: "generation_task",
-        entityId: claimedTask.id,
-        metadata: {
-          task_type: claimedTask.task_type,
-          provider: claimedTask.provider,
-          model: claimedTask.model,
-          attempt_number: claimedTask.attempt_number,
-          cost_amount: output.costAmount,
-          cost_currency: output.costCurrency ?? "USD",
-          result_uri: resultUri,
-        },
-      });
-    }
-
     return { taskId: claimedTask.id, outcome: "COMPLETED" };
   } catch (err) {
     const errorMessage =
@@ -196,23 +171,6 @@ export async function processGenerationTask(
         .update({ status: "READY_TO_GENERATE" })
         .eq("id", claimedTask.scene_id)
         .eq("status", "GENERATING");
-    }
-
-    if (actorUserId) {
-      await logAuditEvent(supabase, {
-        workspaceId: claimedTask.workspace_id,
-        userId: actorUserId,
-        action: "GENERATION_FAILED",
-        entityType: "generation_task",
-        entityId: claimedTask.id,
-        metadata: {
-          task_type: claimedTask.task_type,
-          provider: claimedTask.provider,
-          model: claimedTask.model,
-          attempt_number: claimedTask.attempt_number,
-          error_message: errorMessage.slice(0, 300),
-        },
-      });
     }
 
     return { taskId: claimedTask.id, outcome: "FAILED", error: errorMessage };

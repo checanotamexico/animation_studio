@@ -3,7 +3,6 @@
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { logAuditEvent } from "@/lib/audit";
 import {
   APPROVAL_ROLES,
   ASSET_EDIT_ROLES,
@@ -173,7 +172,7 @@ export async function createCharacterAction(
   }
 
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase, user } = await requireProjectAccess(
       parsed.data.projectId,
       ASSET_EDIT_ROLES,
     );
@@ -203,18 +202,6 @@ export async function createCharacterAction(
     if (error || !character) {
       return { error: error?.message ?? "No se pudo crear el personaje." };
     }
-
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "CHARACTER_CREATED",
-      entityType: "character",
-      entityId: character.id,
-      metadata: {
-        project_id: parsed.data.projectId,
-        name: character.name,
-      },
-    });
 
     revalidatePath(`/dashboard/projects/${parsed.data.projectId}/assets`);
     return { success: true };
@@ -322,24 +309,6 @@ export async function uploadAssetAction(
         error: insertError?.message ?? "No se pudo registrar el activo en base de datos.",
       };
     }
-
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "ASSET_UPLOADED",
-      entityType: "asset",
-      entityId: asset.id,
-      metadata: {
-        project_id: parsed.data.projectId,
-        asset_group_id: assetGroupId,
-        name: asset.name,
-        type: asset.type,
-        version_number: 1,
-        format: asset.format,
-        origin: parsed.data.origin,
-        license_type: parsed.data.licenseType,
-      },
-    });
 
     revalidatePath(`/dashboard/projects/${parsed.data.projectId}/assets`);
     revalidatePath("/dashboard");
@@ -452,22 +421,6 @@ export async function uploadAssetVersionAction(
       };
     }
 
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "ASSET_VERSION_UPLOADED",
-      entityType: "asset",
-      entityId: asset.id,
-      metadata: {
-        project_id: parsed.data.projectId,
-        asset_group_id: parsed.data.assetGroupId,
-        name: asset.name,
-        type: asset.type,
-        version_number: nextVersion,
-        format: asset.format,
-      },
-    });
-
     revalidatePath(`/dashboard/projects/${parsed.data.projectId}/assets`);
     revalidatePath(
       `/dashboard/projects/${parsed.data.projectId}/assets/${parsed.data.assetGroupId}`,
@@ -492,7 +445,7 @@ export async function submitAssetForReviewAction(input: {
   assetId: string;
 }): Promise<{ error?: string; success?: boolean }> {
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase } = await requireProjectAccess(
       input.projectId,
       ASSET_EDIT_ROLES,
     );
@@ -529,22 +482,6 @@ export async function submitAssetForReviewAction(input: {
       return { error: error.message };
     }
 
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "ASSET_STATUS_CHANGED",
-      entityType: "asset",
-      entityId: target.id,
-      metadata: {
-        project_id: input.projectId,
-        asset_group_id: input.assetGroupId,
-        name: target.name,
-        version_number: target.version_number,
-        previous_status: "DRAFT",
-        new_status: "IN_REVIEW",
-      },
-    });
-
     revalidatePath(`/dashboard/projects/${input.projectId}/assets`);
     revalidatePath(
       `/dashboard/projects/${input.projectId}/assets/${input.assetGroupId}`,
@@ -570,7 +507,7 @@ export async function approveAssetVersionAction(input: {
   comments?: string;
 }): Promise<{ error?: string; success?: boolean }> {
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase } = await requireProjectAccess(
       input.projectId,
       APPROVAL_ROLES,
     );
@@ -597,43 +534,13 @@ export async function approveAssetVersionAction(input: {
       };
     }
 
-    const { error } = await supabase
-      .from("assets")
-      .update({ status: "APPROVED", is_approved: true })
-      .eq("id", target.id);
-
-    if (error) {
-      return { error: error.message };
-    }
-
-    await supabase.from("reviews").insert({
-      workspace_id: workspaceId,
-      target_type: "ASSET",
-      target_id: target.id,
-      reviewer_id: user.id,
-      decision: "APPROVED",
-      comments:
-        input.comments ||
+    const { error } = await supabase.rpc("approve_review_target", {
+      p_target_type: "ASSET",
+      p_target_id: target.id,
+      p_comments: input.comments ||
         `Activo "${target.name}" v${target.version_number} aprobado y bloqueado (FR-011).`,
-      created_by: user.id,
     });
-
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "ASSET_APPROVED",
-      entityType: "asset",
-      entityId: target.id,
-      metadata: {
-        project_id: input.projectId,
-        asset_group_id: input.assetGroupId,
-        name: target.name,
-        type: target.type,
-        version_number: target.version_number,
-        previous_status: target.status,
-        new_status: "APPROVED",
-      },
-    });
+    if (error) return { error: error.message };
 
     revalidatePath(`/dashboard/projects/${input.projectId}/assets`);
     revalidatePath(
@@ -664,7 +571,7 @@ export async function updateAssetDraftLicenseAction(input: {
   consentNotes?: string;
 }): Promise<{ error?: string; success?: boolean }> {
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase } = await requireProjectAccess(
       input.projectId,
       ASSET_EDIT_ROLES,
     );
@@ -702,19 +609,6 @@ export async function updateAssetDraftLicenseAction(input: {
     if (error) {
       return { error: error.message };
     }
-
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "ASSET_UPDATED",
-      entityType: "asset",
-      entityId: target.id,
-      metadata: {
-        project_id: input.projectId,
-        asset_group_id: input.assetGroupId,
-        version_number: target.version_number,
-      },
-    });
 
     revalidatePath(
       `/dashboard/projects/${input.projectId}/assets/${input.assetGroupId}`,

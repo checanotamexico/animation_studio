@@ -270,7 +270,7 @@ export async function loadExportCenterData(
       const proj = projectMap.get(row.project_id);
 
       let signedBundleUrl: string | null = null;
-      if (row.bundle_uri) {
+      if (row.status === "APPROVED" && row.bundle_uri) {
         const { data } = await supabase.storage
           .from(STUDIO_ASSETS_BUCKET)
           .createSignedUrl(row.bundle_uri, 3600);
@@ -278,7 +278,7 @@ export async function loadExportCenterData(
       }
 
       let signedMasterUrl: string | null = null;
-      if (row.master_uri) {
+      if (row.status === "APPROVED" && row.master_uri) {
         const { data } = await supabase.storage
           .from(STUDIO_ASSETS_BUCKET)
           .createSignedUrl(row.master_uri, 3600);

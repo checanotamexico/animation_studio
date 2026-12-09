@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { logAuditEvent } from "@/lib/audit";
 import {
   APPROVAL_ROLES,
   AuthorizationError,
@@ -69,7 +68,7 @@ export async function createScriptVersionAction(input: {
   }
 
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase, user } = await requireProjectAccess(
       parsed.data.projectId,
       SCRIPT_EDIT_ROLES,
     );
@@ -114,21 +113,6 @@ export async function createScriptVersionAction(input: {
       };
     }
 
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "SCRIPT_VERSION_CREATED",
-      entityType: "script",
-      entityId: created.id,
-      metadata: {
-        project_id: parsed.data.projectId,
-        episode_id: parsed.data.episodeId,
-        version_number: created.version_number,
-        title: created.title,
-        status: created.status,
-      },
-    });
-
     revalidatePath(
       `/dashboard/projects/${parsed.data.projectId}/episodes/${parsed.data.episodeId}`,
     );
@@ -163,7 +147,7 @@ export async function updateScriptDraftAction(input: {
   }
 
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase } = await requireProjectAccess(
       parsed.data.projectId,
       SCRIPT_EDIT_ROLES,
     );
@@ -204,20 +188,6 @@ export async function updateScriptDraftAction(input: {
       return { error: updateError.message };
     }
 
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "SCRIPT_UPDATED",
-      entityType: "script",
-      entityId: existing.id,
-      metadata: {
-        project_id: parsed.data.projectId,
-        episode_id: parsed.data.episodeId,
-        version_number: existing.version_number,
-        title: parsed.data.title,
-      },
-    });
-
     revalidatePath(
       `/dashboard/projects/${parsed.data.projectId}/episodes/${parsed.data.episodeId}`,
     );
@@ -246,7 +216,7 @@ export async function submitScriptForReviewAction(input: {
   }
 
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase } = await requireProjectAccess(
       parsed.data.projectId,
       SCRIPT_EDIT_ROLES,
     );
@@ -276,21 +246,6 @@ export async function submitScriptForReviewAction(input: {
     if (updateError) {
       return { error: updateError.message };
     }
-
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "SCRIPT_STATUS_CHANGED",
-      entityType: "script",
-      entityId: existing.id,
-      metadata: {
-        project_id: parsed.data.projectId,
-        episode_id: parsed.data.episodeId,
-        version_number: existing.version_number,
-        previous_status: "DRAFT",
-        new_status: "IN_REVIEW",
-      },
-    });
 
     revalidatePath(
       `/dashboard/projects/${parsed.data.projectId}/episodes/${parsed.data.episodeId}`,
@@ -322,7 +277,7 @@ export async function approveScriptVersionAction(input: {
   }
 
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase } = await requireProjectAccess(
       parsed.data.projectId,
       APPROVAL_ROLES,
     );
@@ -349,54 +304,13 @@ export async function approveScriptVersionAction(input: {
       };
     }
 
-    // Marcar versiones APPROVED previas del episodio como OBSOLETE (permitido por el trigger)
-    const { error: obsoleteError } = await supabase
-      .from("scripts")
-      .update({ status: "OBSOLETE" })
-      .eq("episode_id", parsed.data.episodeId)
-      .eq("status", "APPROVED")
-      .neq("id", target.id);
-
-    if (obsoleteError) {
-      return { error: obsoleteError.message };
-    }
-
-    const { error: approveError } = await supabase
-      .from("scripts")
-      .update({ status: "APPROVED" })
-      .eq("id", target.id);
-
-    if (approveError) {
-      return { error: approveError.message };
-    }
-
-    await supabase.from("reviews").insert({
-      workspace_id: workspaceId,
-      target_type: "SCRIPT",
-      target_id: target.id,
-      reviewer_id: user.id,
-      decision: "APPROVED",
-      comments:
-        parsed.data.comments ||
+    const { error } = await supabase.rpc("approve_review_target", {
+      p_target_type: "SCRIPT",
+      p_target_id: target.id,
+      p_comments: parsed.data.comments ||
         `Guion v${target.version_number} aprobado y bloqueado (FR-011).`,
-      created_by: user.id,
     });
-
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "SCRIPT_APPROVED",
-      entityType: "script",
-      entityId: target.id,
-      metadata: {
-        project_id: parsed.data.projectId,
-        episode_id: parsed.data.episodeId,
-        version_number: target.version_number,
-        title: target.title,
-        previous_status: target.status,
-        new_status: "APPROVED",
-      },
-    });
+    if (error) return { error: error.message };
 
     revalidatePath(
       `/dashboard/projects/${parsed.data.projectId}/episodes/${parsed.data.episodeId}`,

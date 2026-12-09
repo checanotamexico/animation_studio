@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { logAuditEvent } from "@/lib/audit";
 import {
   APPROVAL_ROLES,
   AuthorizationError,
@@ -102,7 +101,7 @@ export async function createEpisodeAction(
   }
 
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase, user } = await requireProjectAccess(
       parsed.data.projectId,
       EPISODE_MANAGEMENT_ROLES,
     );
@@ -148,20 +147,6 @@ export async function createEpisodeAction(
       };
     }
 
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "EPISODE_CREATED",
-      entityType: "episode",
-      entityId: episode.id,
-      metadata: {
-        project_id: parsed.data.projectId,
-        number: episode.number,
-        title: episode.title,
-        status: episode.status,
-      },
-    });
-
     revalidatePath(`/dashboard/projects/${parsed.data.projectId}/episodes`);
     revalidatePath("/dashboard");
 
@@ -190,7 +175,7 @@ export async function updateEpisodeStatusAction(input: {
         ? APPROVAL_ROLES
         : EPISODE_MANAGEMENT_ROLES;
 
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase } = await requireProjectAccess(
       parsed.data.projectId,
       requiredRoles,
     );
@@ -248,21 +233,6 @@ export async function updateEpisodeStatusAction(input: {
     if (updateError) {
       return { error: updateError.message };
     }
-
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "EPISODE_STATUS_CHANGED",
-      entityType: "episode",
-      entityId: existing.id,
-      metadata: {
-        project_id: parsed.data.projectId,
-        number: existing.number,
-        title: existing.title,
-        previous_status: existing.status,
-        new_status: parsed.data.status,
-      },
-    });
 
     revalidatePath(`/dashboard/projects/${parsed.data.projectId}/episodes`);
     revalidatePath(

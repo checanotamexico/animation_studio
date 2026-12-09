@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { logAuditEvent } from "@/lib/audit";
 import {
   APPROVAL_ROLES,
   AuthorizationError,
@@ -359,7 +358,6 @@ export async function createEpisodeExportAction(input: {
 
     const willApproveNow =
       parsed.data.approveImmediately && canApproveContent(role);
-    const initialStatus = willApproveNow ? "APPROVED" : "VALIDATING";
 
     const productionBundle = {
       schema_version: "1.0.0",
@@ -423,8 +421,9 @@ export async function createEpisodeExportAction(input: {
           },
     };
 
-    const bundlePath = `${workspaceId}/exports/${episode.id}/export-v${nextVersion}-bundle.json`;
-    const masterPath = `${workspaceId}/exports/${episode.id}/export-v${nextVersion}-master-slate.svg`;
+    const artifactId = crypto.randomUUID();
+    const bundlePath = `${workspaceId}/exports/${episode.id}/export-v${nextVersion}-${artifactId}-bundle.json`;
+    const masterPath = `${workspaceId}/exports/${episode.id}/export-v${nextVersion}-${artifactId}-master-slate.svg`;
 
     const bundleBytes = new Uint8Array(
       Buffer.from(JSON.stringify(productionBundle, null, 2), "utf8"),
@@ -453,118 +452,49 @@ export async function createEpisodeExportAction(input: {
         .from(STUDIO_ASSETS_BUCKET)
         .upload(bundlePath, bundleBytes, {
           contentType: "application/json",
-          upsert: true,
+          upsert: false,
         }),
       supabase.storage
         .from(STUDIO_ASSETS_BUCKET)
         .upload(masterPath, masterSlateBytes, {
           contentType: "image/svg+xml",
-          upsert: true,
+          upsert: false,
         }),
     ]);
 
-    if (bundleUpload.error) {
-      return {
-        error: `Error guardando paquete JSON en studio-assets: ${bundleUpload.error.message}`,
-      };
+    if (bundleUpload.error || masterUpload.error) {
+      const uploaded = [
+        ...(bundleUpload.error ? [] : [bundlePath]),
+        ...(masterUpload.error ? [] : [masterPath]),
+      ];
+      if (uploaded.length) await supabase.storage.from(STUDIO_ASSETS_BUCKET).remove(uploaded);
+      return { error: bundleUpload.error?.message ?? masterUpload.error?.message };
     }
 
-    if (masterUpload.error) {
-      await supabase.storage.from(STUDIO_ASSETS_BUCKET).remove([bundlePath]);
-      return {
-        error: `Error guardando master slate en studio-assets: ${masterUpload.error.message}`,
-      };
-    }
-
-    const metadataPayload = productionBundle as unknown as Json;
-
-    const { data: exportRow, error: insertError } = await supabase
-      .from("exports")
-      .insert({
-        workspace_id: workspaceId,
-        project_id: project.id,
-        episode_id: episode.id,
-        version_number: nextVersion,
-        preset: presetDef.id,
-        format: presetDef.format,
-        resolution: presetDef.resolution,
-        destination: parsed.data.destination,
-        status: initialStatus,
-        master_uri: masterPath,
-        bundle_uri: bundlePath,
-        duration_sec: totalDurationSec,
-        metadata: metadataPayload,
-        approved_by: willApproveNow ? user.id : null,
-        approved_at: willApproveNow ? nowIso : null,
-        created_by: user.id,
-      })
-      .select("*")
-      .single();
-
-    if (insertError || !exportRow) {
-      await supabase.storage
-        .from(STUDIO_ASSETS_BUCKET)
-        .remove([bundlePath, masterPath]);
-      return {
-        error: insertError?.message ?? "No se pudo registrar la exportación.",
-      };
+    const { data: exportId, error: stageError } = await supabase.rpc("stage_episode_export", {
+      p_project_id: project.id,
+      p_episode_id: episode.id,
+      p_version: nextVersion,
+      p_preset: presetDef.id,
+      p_format: presetDef.format,
+      p_resolution: presetDef.resolution,
+      p_destination: parsed.data.destination,
+      p_master_uri: masterPath,
+      p_bundle_uri: bundlePath,
+      p_duration: totalDurationSec,
+      p_metadata: productionBundle as unknown as Json,
+    });
+    if (stageError) {
+      await supabase.storage.from(STUDIO_ASSETS_BUCKET).remove([bundlePath, masterPath]);
+      return { error: stageError.message };
     }
 
     if (willApproveNow) {
-      await supabase
-        .from("episodes")
-        .update({ status: "EXPORTED" })
-        .eq("id", episode.id)
-        .eq("project_id", project.id);
-
-      await supabase.from("reviews").insert({
-        workspace_id: workspaceId,
-        target_type: "EXPORT",
-        target_id: exportRow.id,
-        reviewer_id: user.id,
-        decision: "APPROVED",
-        severity: "INFO",
-        is_resolved: true,
-        comments: `Master de exportación v${nextVersion} (${presetDef.id}) aprobado y entregado.`,
-        created_by: user.id,
+      const { error } = await supabase.rpc("approve_export", {
+        p_export_id: exportId,
+        p_comments: `Master de exportación v${nextVersion} aprobado y entregado.`,
       });
-
-      await logAuditEvent(supabase, {
-        workspaceId,
-        userId: user.id,
-        action: "EXPORT_COMPLETED",
-        entityType: "export",
-        entityId: exportRow.id,
-        metadata: {
-          project_id: project.id,
-          episode_id: episode.id,
-          episode_number: episode.number,
-          version_number: nextVersion,
-          preset: presetDef.id,
-          destination: parsed.data.destination,
-          duration_sec: totalDurationSec,
-          bundle_uri: bundlePath,
-          master_uri: masterPath,
-          status: "APPROVED",
-        },
-      });
-    } else {
-      await logAuditEvent(supabase, {
-        workspaceId,
-        userId: user.id,
-        action: "EXPORT_CREATED",
-        entityType: "export",
-        entityId: exportRow.id,
-        metadata: {
-          project_id: project.id,
-          episode_id: episode.id,
-          episode_number: episode.number,
-          version_number: nextVersion,
-          preset: presetDef.id,
-          destination: parsed.data.destination,
-          status: "VALIDATING",
-        },
-      });
+      if (error) return { error: error.message, exportId };
     }
 
     revalidatePath("/dashboard");
@@ -575,7 +505,7 @@ export async function createEpisodeExportAction(input: {
 
     return {
       success: true,
-      exportId: exportRow.id,
+      exportId,
       versionNumber: nextVersion,
     };
   } catch (err) {
@@ -600,7 +530,7 @@ export async function approveExportMasterAction(input: {
   }
 
   try {
-    const { supabase, user, workspaceId, project } = await requireProjectAccess(
+    const { supabase, project } = await requireProjectAccess(
       parsed.data.projectId,
       APPROVAL_ROLES,
     );
@@ -620,53 +550,11 @@ export async function approveExportMasterAction(input: {
       return { success: true, exportId: exportRow.id };
     }
 
-    const nowIso = new Date().toISOString();
-    const { error: updateErr } = await supabase
-      .from("exports")
-      .update({
-        status: "APPROVED",
-        approved_by: user.id,
-        approved_at: nowIso,
-      })
-      .eq("id", exportRow.id);
-
-    if (updateErr) {
-      return { error: updateErr.message };
-    }
-
-    await supabase
-      .from("episodes")
-      .update({ status: "EXPORTED" })
-      .eq("id", exportRow.episode_id)
-      .eq("project_id", project.id);
-
-    await supabase.from("reviews").insert({
-      workspace_id: workspaceId,
-      target_type: "EXPORT",
-      target_id: exportRow.id,
-      reviewer_id: user.id,
-      decision: "APPROVED",
-      severity: "INFO",
-      is_resolved: true,
-      comments: `Master de exportación v${exportRow.version_number} (${exportRow.preset}) aprobado para distribución.`,
-      created_by: user.id,
+    const { error } = await supabase.rpc("approve_export", {
+      p_export_id: exportRow.id,
+      p_comments: `Master de exportación v${exportRow.version_number} aprobado para distribución.`,
     });
-
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "EXPORT_COMPLETED",
-      entityType: "export",
-      entityId: exportRow.id,
-      metadata: {
-        project_id: project.id,
-        episode_id: exportRow.episode_id,
-        version_number: exportRow.version_number,
-        preset: exportRow.preset,
-        destination: exportRow.destination,
-        status: "APPROVED",
-      },
-    });
+    if (error) return { error: error.message };
 
     revalidatePath("/dashboard");
     revalidatePath("/dashboard/export");
