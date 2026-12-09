@@ -28,6 +28,14 @@ export type AuditAction =
   | "ASSET_UPDATED"
   | "ASSET_STATUS_CHANGED"
   | "ASSET_APPROVED"
+  | "GENERATION_STARTED"
+  | "GENERATION_COMPLETED"
+  | "GENERATION_FAILED"
+  | "GENERATION_CANCELLED"
+  | "GENERATION_RETRIED"
+  | "GENERATION_PROMOTED_TO_ASSET"
+  | "PROMPT_TEMPLATE_CREATED"
+  | "PROMPT_TEMPLATE_DELETED"
   | (string & {});
 
 export type AuditEntityType =
@@ -41,6 +49,8 @@ export type AuditEntityType =
   | "character"
   | "asset"
   | "scene_asset_link"
+  | "generation_task"
+  | "prompt_template"
   | "review"
   | (string & {});
 

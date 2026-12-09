@@ -93,8 +93,9 @@ export default async function DashboardOverviewPage() {
             {context.activeWorkspace.name}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Fase 2 activa: gestión de episodios, guiones versionados, desglose
-            de escenas y biblioteca de activos con bloqueo FR-011.
+            Fase 3 activa: episodios, guiones versionados, biblioteca de activos
+            (FR-011) y motor asíncrono de generación IA con adaptadores
+            sustituibles.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -110,6 +111,12 @@ export default async function DashboardOverviewPage() {
                 <Link href={`/dashboard/projects/${firstProject.id}/assets`}>
                   <Box className="h-4 w-4" />
                   Activos
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link href={`/dashboard/projects/${firstProject.id}/production`}>
+                  <Sparkles className="h-4 w-4" />
+                  Producción IA
                 </Link>
               </Button>
             </>

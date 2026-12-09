@@ -28,9 +28,15 @@ import {
   canEditScenes,
   canEditScripts,
   canManageEpisodes,
+  canRunGeneration,
   requireProjectAccess,
 } from "@/lib/auth/permissions";
-import { formatDuration, parseCreativeBrief } from "@/lib/domain/metadata";
+import { getServerProviderAvailability } from "@/lib/ai/registry";
+import {
+  formatDuration,
+  parseCreativeBrief,
+  parseLockedTraits,
+} from "@/lib/domain/metadata";
 
 export const dynamic = "force-dynamic";
 
@@ -64,35 +70,55 @@ export default async function EpisodeDetailPage({
     notFound();
   }
 
-  const [scriptsRes, scenesRes, assetsRes, charactersRes] = await Promise.all([
-    supabase
-      .from("scripts")
-      .select("*")
-      .eq("episode_id", episode.id)
-      .order("version_number", { ascending: false }),
-    supabase
-      .from("scenes")
-      .select("*")
-      .eq("episode_id", episode.id)
-      .order("order_index", { ascending: true })
-      .order("created_at", { ascending: true }),
-    supabase
-      .from("assets")
-      .select("*")
-      .eq("project_id", project.id)
-      .neq("status", "OBSOLETE")
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("characters")
-      .select("id, name")
-      .eq("project_id", project.id),
-  ]);
+  const [scriptsRes, scenesRes, assetsRes, charactersRes, templatesRes] =
+    await Promise.all([
+      supabase
+        .from("scripts")
+        .select("*")
+        .eq("episode_id", episode.id)
+        .order("version_number", { ascending: false }),
+      supabase
+        .from("scenes")
+        .select("*")
+        .eq("episode_id", episode.id)
+        .order("order_index", { ascending: true })
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("assets")
+        .select("*")
+        .eq("project_id", project.id)
+        .neq("status", "OBSOLETE")
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("characters")
+        .select("id, name, locked_traits")
+        .eq("project_id", project.id),
+      supabase
+        .from("prompt_templates")
+        .select("*")
+        .eq("workspace_id", project.workspace_id)
+        .or(`project_id.is.null,project_id.eq.${project.id}`)
+        .order("created_at", { ascending: false }),
+    ]);
 
   const scripts = scriptsRes.data ?? [];
   const rawScenes = scenesRes.data ?? [];
   const rawAssets = assetsRes.data ?? [];
+  const promptTemplates = templatesRes.data ?? [];
+  const providers = getServerProviderAvailability();
+
   const charNameMap = new Map(
     (charactersRes.data ?? []).map((c) => [c.id, c.name]),
+  );
+  const charTraitsMap = new Map(
+    (charactersRes.data ?? []).map((c) => {
+      const t = parseLockedTraits(c.locked_traits);
+      const summary = `- ${c.name}: paleta=${t.color_palette || "N/A"}; vestimenta=${t.base_outfit || "N/A"}; estilo=${t.visual_style || "N/A"}${t.do_not_change ? `; reglas=${t.do_not_change}` : ""}`;
+      return [c.id, summary];
+    }),
+  );
+  const assetCharIdMap = new Map(
+    rawAssets.map((a) => [a.id, a.character_id]),
   );
 
   const assetOptionMap = new Map<string, SceneAssetOption>();
@@ -182,11 +208,26 @@ export default async function EpisodeDetailPage({
     }
   }
 
-  const scenesWithDetails: SceneWithDetails[] = rawScenes.map((sc) => ({
-    ...sc,
-    shots: shotsByScene.get(sc.id) ?? [],
-    linkedAssets: linksByScene.get(sc.id) ?? [],
-  }));
+  const scenesWithDetails: SceneWithDetails[] = rawScenes.map((sc) => {
+    const linked = linksByScene.get(sc.id) ?? [];
+    const linkedCharIds = Array.from(
+      new Set(
+        linked
+          .map((a) => assetCharIdMap.get(a.id))
+          .filter((cid): cid is string => Boolean(cid)),
+      ),
+    );
+    const traitsLines = linkedCharIds
+      .map((cid) => charTraitsMap.get(cid))
+      .filter((line): line is string => Boolean(line));
+
+    return {
+      ...sc,
+      shots: shotsByScene.get(sc.id) ?? [],
+      linkedAssets: linked,
+      characterTraitsSummary: traitsLines.join("\n"),
+    };
+  });
 
   const brief = parseCreativeBrief(episode.creative_brief);
   const canEditEp = canManageEpisodes(role);
@@ -309,14 +350,18 @@ export default async function EpisodeDetailPage({
       {/* Script & Scene Breakdown Tabs */}
       <EpisodeWorkspaceTabs
         projectId={project.id}
+        projectStyle={project.style}
         episodeId={episode.id}
         episodeTitle={episode.title}
         targetDurationSec={episode.target_duration_sec}
         scripts={scripts}
         scenes={scenesWithDetails}
         availableAssets={availableAssets}
+        promptTemplates={promptTemplates}
+        providers={providers}
         canEditScripts={canEditScripts(role)}
         canEditScenes={canEditScenes(role)}
+        canGenerate={canRunGeneration(role)}
         canApprove={canApprove}
       />
     </div>

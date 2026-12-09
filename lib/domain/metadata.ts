@@ -2,6 +2,8 @@ import type {
   AssetStatus,
   AssetType,
   EpisodeStatus,
+  GenerationTaskStatus,
+  GenerationTaskType,
   Json,
   SceneStatus,
   ScriptStatus,
@@ -105,6 +107,21 @@ export const SCRIPT_STATUS_LABELS: Record<ScriptStatus, string> = {
   OBSOLETE: "Obsoleto",
 };
 
+export const TASK_TYPE_LABELS: Record<GenerationTaskType, string> = {
+  IMAGE_CONCEPT: "Concepto Visual (Imagen)",
+  TEXT_SCRIPT: "Guion / Diálogo (Texto)",
+  VOICE_AUDIO: "Voz / Locución (Audio)",
+  VIDEO_CLIP: "Clip Animado (Video)",
+};
+
+export const TASK_STATUS_LABELS: Record<GenerationTaskStatus, string> = {
+  QUEUED: "En cola",
+  RUNNING: "Ejecutando",
+  COMPLETED: "Completado",
+  FAILED: "Fallido",
+  CANCELLED: "Cancelado",
+};
+
 function asObject(value: Json | null | undefined): Record<string, unknown> {
   if (value && typeof value === "object" && !Array.isArray(value)) {
     return value as Record<string, unknown>;
@@ -167,7 +184,10 @@ export function formatDuration(seconds: number | null | undefined): string {
 
 export function isImageFormat(format: string | null | undefined): boolean {
   if (!format) return false;
-  return format.startsWith("image/") || ["png", "jpg", "jpeg", "webp"].includes(format.toLowerCase());
+  return (
+    format.startsWith("image/") ||
+    ["png", "jpg", "jpeg", "webp", "svg"].includes(format.toLowerCase())
+  );
 }
 
 export function isAudioFormat(format: string | null | undefined): boolean {

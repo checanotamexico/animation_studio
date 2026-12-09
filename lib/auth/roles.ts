@@ -37,6 +37,15 @@ export const ASSET_EDIT_ROLES: readonly WorkspaceRole[] = [
   "EDITOR",
 ] as const;
 
+export const GENERATION_ROLES: readonly WorkspaceRole[] = [
+  "PRODUCER_ADMIN",
+  "CREATIVE_DIRECTOR",
+  "WRITER",
+  "CHARACTER_DESIGNER",
+  "ANIMATOR_3D",
+  "EDITOR",
+] as const;
+
 export const ROLE_LABELS: Record<WorkspaceRole, string> = {
   PRODUCER_ADMIN: "Producer Admin",
   CREATIVE_DIRECTOR: "Creative Director",
@@ -69,4 +78,8 @@ export function canEditScenes(role: WorkspaceRole): boolean {
 
 export function canManageAssets(role: WorkspaceRole): boolean {
   return ASSET_EDIT_ROLES.includes(role);
+}
+
+export function canRunGeneration(role: WorkspaceRole): boolean {
+  return GENERATION_ROLES.includes(role);
 }

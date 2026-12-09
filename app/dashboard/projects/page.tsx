@@ -1,6 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Box, Clapperboard, Film, Lock, ShieldAlert } from "lucide-react";
+import {
+  Box,
+  Clapperboard,
+  Film,
+  Lock,
+  ShieldAlert,
+  Sparkles,
+} from "lucide-react";
 import { CreateProjectDialog } from "@/components/projects/create-project-dialog";
 import { ProjectStatusSelect } from "@/components/projects/project-status-select";
 import { Badge } from "@/components/ui/badge";
@@ -187,6 +194,14 @@ export default async function ProjectsPage() {
                             >
                               <Box className="h-3.5 w-3.5" />
                               Activos
+                            </Link>
+                          </Button>
+                          <Button asChild variant="outline" size="sm">
+                            <Link
+                              href={`/dashboard/projects/${project.id}/production`}
+                            >
+                              <Sparkles className="h-3.5 w-3.5" />
+                              Producción
                             </Link>
                           </Button>
                         </div>

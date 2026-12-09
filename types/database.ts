@@ -48,6 +48,12 @@ export type GenerationTaskStatus =
   | "FAILED"
   | "CANCELLED";
 
+export type GenerationTaskType =
+  | "TEXT_SCRIPT"
+  | "IMAGE_CONCEPT"
+  | "VIDEO_CLIP"
+  | "VOICE_AUDIO";
+
 export type ReviewTargetType = "SCRIPT" | "ASSET" | "SCENE" | "EXPORT";
 
 export type ReviewDecision = "APPROVED" | "CHANGES_REQUESTED" | "REJECTED";
@@ -513,12 +519,72 @@ export type Database = {
           },
         ];
       };
+      prompt_templates: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          project_id: string | null;
+          name: string;
+          task_type: GenerationTaskType;
+          template_body: string;
+          default_provider: string;
+          default_model: string;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          project_id?: string | null;
+          name: string;
+          task_type: GenerationTaskType;
+          template_body: string;
+          default_provider?: string;
+          default_model?: string;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          project_id?: string | null;
+          name?: string;
+          task_type?: GenerationTaskType;
+          template_body?: string;
+          default_provider?: string;
+          default_model?: string;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "prompt_templates_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "prompt_templates_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       generation_tasks: {
         Row: {
           id: string;
           workspace_id: string;
           scene_id: string | null;
           asset_id: string | null;
+          task_type: GenerationTaskType;
+          attempt_number: number;
+          parent_task_id: string | null;
           provider: string;
           model: string;
           prompt: string;
@@ -530,6 +596,10 @@ export type Database = {
           cost_amount: number | null;
           cost_currency: string;
           idempotency_key: string | null;
+          started_at: string | null;
+          completed_at: string | null;
+          provider_metadata: Json;
+          output_asset_id: string | null;
           created_at: string;
           updated_at: string;
           created_by: string | null;
@@ -539,6 +609,9 @@ export type Database = {
           workspace_id: string;
           scene_id?: string | null;
           asset_id?: string | null;
+          task_type?: GenerationTaskType;
+          attempt_number?: number;
+          parent_task_id?: string | null;
           provider: string;
           model: string;
           prompt: string;
@@ -550,6 +623,10 @@ export type Database = {
           cost_amount?: number | null;
           cost_currency?: string;
           idempotency_key?: string | null;
+          started_at?: string | null;
+          completed_at?: string | null;
+          provider_metadata?: Json;
+          output_asset_id?: string | null;
           created_at?: string;
           updated_at?: string;
           created_by?: string | null;
@@ -559,6 +636,9 @@ export type Database = {
           workspace_id?: string;
           scene_id?: string | null;
           asset_id?: string | null;
+          task_type?: GenerationTaskType;
+          attempt_number?: number;
+          parent_task_id?: string | null;
           provider?: string;
           model?: string;
           prompt?: string;
@@ -570,6 +650,10 @@ export type Database = {
           cost_amount?: number | null;
           cost_currency?: string;
           idempotency_key?: string | null;
+          started_at?: string | null;
+          completed_at?: string | null;
+          provider_metadata?: Json;
+          output_asset_id?: string | null;
           created_at?: string;
           updated_at?: string;
           created_by?: string | null;
@@ -592,6 +676,20 @@ export type Database = {
           {
             foreignKeyName: "generation_tasks_asset_id_fkey";
             columns: ["asset_id"];
+            isOneToOne: false;
+            referencedRelation: "assets";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "generation_tasks_parent_task_id_fkey";
+            columns: ["parent_task_id"];
+            isOneToOne: false;
+            referencedRelation: "generation_tasks";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "generation_tasks_output_asset_id_fkey";
+            columns: ["output_asset_id"];
             isOneToOne: false;
             referencedRelation: "assets";
             referencedColumns: ["id"];
@@ -742,6 +840,7 @@ export type Database = {
       asset_status: AssetStatus;
       script_status: ScriptStatus;
       generation_task_status: GenerationTaskStatus;
+      generation_task_type: GenerationTaskType;
       review_target_type: ReviewTargetType;
       review_decision: ReviewDecision;
     };

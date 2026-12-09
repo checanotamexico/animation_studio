@@ -9,29 +9,38 @@ import {
 } from "@/components/episodes/scene-breakdown-tab";
 import { ScriptEditorTab } from "@/components/episodes/script-editor-tab";
 import { Badge } from "@/components/ui/badge";
+import type { ProviderAvailabilityInfo } from "@/lib/ai/providers";
 import type { Tables } from "@/types/database";
 
 export function EpisodeWorkspaceTabs({
   projectId,
+  projectStyle,
   episodeId,
   episodeTitle,
   targetDurationSec,
   scripts,
   scenes,
   availableAssets,
+  promptTemplates,
+  providers,
   canEditScripts,
   canEditScenes,
+  canGenerate,
   canApprove,
 }: {
   projectId: string;
+  projectStyle: string;
   episodeId: string;
   episodeTitle: string;
   targetDurationSec: number | null;
   scripts: Tables<"scripts">[];
   scenes: SceneWithDetails[];
   availableAssets: SceneAssetOption[];
+  promptTemplates: Tables<"prompt_templates">[];
+  providers: ProviderAvailabilityInfo[];
   canEditScripts: boolean;
   canEditScenes: boolean;
+  canGenerate: boolean;
   canApprove: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<"script" | "scenes">("script");
@@ -91,11 +100,16 @@ export function EpisodeWorkspaceTabs({
       ) : (
         <SceneBreakdownTab
           projectId={projectId}
+          projectStyle={projectStyle}
           episodeId={episodeId}
+          episodeTitle={episodeTitle}
           targetDurationSec={targetDurationSec}
           scenes={scenes}
           availableAssets={availableAssets}
+          promptTemplates={promptTemplates}
+          providers={providers}
           canEdit={canEditScenes}
+          canGenerate={canGenerate}
         />
       )}
     </div>

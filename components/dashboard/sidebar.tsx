@@ -48,7 +48,6 @@ interface SidebarProps {
 }
 
 const UPCOMING_NAV_ITEMS = [
-  { label: "Producción", icon: Sparkles },
   { label: "Revisión", icon: CheckCircle2 },
   { label: "Exportación", icon: Send },
 ];
@@ -75,6 +74,9 @@ export function DashboardSidebar({
   const assetsHref = activeProject
     ? `/dashboard/projects/${activeProject.id}/assets`
     : "/dashboard/assets";
+  const productionHref = activeProject
+    ? `/dashboard/projects/${activeProject.id}/production`
+    : "/dashboard/production";
 
   const isOverviewActive = pathname === "/dashboard";
   const isProjectsActive = pathname === "/dashboard/projects";
@@ -84,6 +86,10 @@ export function DashboardSidebar({
   const isAssetsActive =
     pathname === "/dashboard/assets" ||
     /^\/dashboard\/projects\/[^/]+\/assets(\/|$)/.test(pathname);
+  const isProductionActive =
+    pathname === "/dashboard/production" ||
+    pathname.startsWith("/dashboard/production/") ||
+    /^\/dashboard\/projects\/[^/]+\/production(\/|$)/.test(pathname);
 
   function handleWorkspaceChange(nextWorkspaceId: string) {
     if (nextWorkspaceId === activeWorkspaceId) return;
@@ -99,6 +105,8 @@ export function DashboardSidebar({
   function handleProjectSwitch(nextProjectId: string) {
     if (isAssetsActive) {
       router.push(`/dashboard/projects/${nextProjectId}/assets`);
+    } else if (isProductionActive) {
+      router.push(`/dashboard/projects/${nextProjectId}/production`);
     } else {
       router.push(`/dashboard/projects/${nextProjectId}/episodes`);
     }
@@ -123,7 +131,7 @@ export function DashboardSidebar({
             AI Animation Studio
           </p>
           <p className="text-[11px] font-mono text-muted-foreground">
-            MVP · Fase 2
+            MVP · Fase 3
           </p>
         </div>
       </div>
@@ -195,7 +203,7 @@ export function DashboardSidebar({
 
         <div className="space-y-2">
           <p className="px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Preproducción (Fase 2)
+            Producción (Fases 2-3)
           </p>
 
           {projects.length > 0 && activeProject && (
@@ -233,12 +241,19 @@ export function DashboardSidebar({
               <Box className="h-4 w-4 shrink-0" />
               <span>Activos</span>
             </Link>
+            <Link
+              href={productionHref}
+              className={navLinkClass(isProductionActive)}
+            >
+              <Sparkles className="h-4 w-4 shrink-0" />
+              <span>Producción</span>
+            </Link>
           </div>
         </div>
 
         <div className="space-y-1">
           <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Pipeline (Fase 3+)
+            Pipeline (Fase 4+)
           </p>
           {UPCOMING_NAV_ITEMS.map((item) => {
             const Icon = item.icon;

@@ -56,6 +56,11 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  GenerateSceneDialog,
+  type SceneGenerationContext,
+} from "@/components/scenes/generate-scene-dialog";
+import type { ProviderAvailabilityInfo } from "@/lib/ai/providers";
+import {
   ASSET_TYPE_LABELS,
   formatDuration,
   SCENE_STATUS_ORDER,
@@ -75,6 +80,7 @@ export interface SceneAssetOption {
 export interface SceneWithDetails extends Tables<"scenes"> {
   shots: Tables<"shots">[];
   linkedAssets: SceneAssetOption[];
+  characterTraitsSummary: string;
 }
 
 const INITIAL_SCENE_STATE: SceneActionState = {};
@@ -97,18 +103,28 @@ function sceneStatusVariant(status: SceneStatus) {
 
 export function SceneBreakdownTab({
   projectId,
+  projectStyle,
   episodeId,
+  episodeTitle,
   targetDurationSec,
   scenes,
   availableAssets,
+  promptTemplates,
+  providers,
   canEdit,
+  canGenerate,
 }: {
   projectId: string;
+  projectStyle: string;
   episodeId: string;
+  episodeTitle: string;
   targetDurationSec: number | null;
   scenes: SceneWithDetails[];
   availableAssets: SceneAssetOption[];
+  promptTemplates: Tables<"prompt_templates">[];
+  providers: ProviderAvailabilityInfo[];
   canEdit: boolean;
+  canGenerate: boolean;
 }) {
   const router = useRouter();
   const [createOpen, setCreateOpen] = useState(false);
@@ -291,12 +307,17 @@ export function SceneBreakdownTab({
             <SceneCard
               key={scene.id}
               projectId={projectId}
+              projectStyle={projectStyle}
               episodeId={episodeId}
+              episodeTitle={episodeTitle}
               scene={scene}
               isFirst={index === 0}
               isLast={index === scenes.length - 1}
               availableAssets={sortedAssets}
+              promptTemplates={promptTemplates}
+              providers={providers}
               canEdit={canEdit}
+              canGenerate={canGenerate}
             />
           ))}
         </div>
@@ -307,20 +328,30 @@ export function SceneBreakdownTab({
 
 function SceneCard({
   projectId,
+  projectStyle,
   episodeId,
+  episodeTitle,
   scene,
   isFirst,
   isLast,
   availableAssets,
+  promptTemplates,
+  providers,
   canEdit,
+  canGenerate,
 }: {
   projectId: string;
+  projectStyle: string;
   episodeId: string;
+  episodeTitle: string;
   scene: SceneWithDetails;
   isFirst: boolean;
   isLast: boolean;
   availableAssets: SceneAssetOption[];
+  promptTemplates: Tables<"prompt_templates">[];
+  providers: ProviderAvailabilityInfo[];
   canEdit: boolean;
+  canGenerate: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -347,6 +378,18 @@ function SceneCard({
 
   const linkedIds = new Set(scene.linkedAssets.map((a) => a.id));
   const linkableAssets = availableAssets.filter((a) => !linkedIds.has(a.id));
+
+  const generationContext: SceneGenerationContext = {
+    sceneId: scene.id,
+    orderIndex: scene.order_index,
+    description: scene.description ?? "",
+    action: scene.action ?? "",
+    dialogue: scene.dialogue ?? "",
+    linkedAssetsSummary: scene.linkedAssets
+      .map((a) => `${a.name} (${a.type} v${a.versionNumber} ${a.status})`)
+      .join(", "),
+    characterTraitsSummary: scene.characterTraitsSummary,
+  };
 
   function handleReorder(direction: "up" | "down") {
     setError(null);
@@ -495,9 +538,21 @@ function SceneCard({
             </CardTitle>
           </div>
 
-          {canEdit && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button
+          <div className="flex flex-wrap items-center gap-1.5">
+            <GenerateSceneDialog
+              projectId={projectId}
+              projectStyle={projectStyle}
+              episodeId={episodeId}
+              episodeTitle={episodeTitle}
+              scene={generationContext}
+              promptTemplates={promptTemplates}
+              providers={providers}
+              disabled={!canGenerate}
+            />
+
+            {canEdit && (
+              <>
+                <Button
                 type="button"
                 variant="outline"
                 size="icon"
@@ -614,19 +669,20 @@ function SceneCard({
                 </DialogContent>
               </Dialog>
 
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="h-8 w-8 text-red-400 hover:text-red-300"
-                onClick={handleDeleteScene}
-                disabled={isPending}
-                title="Eliminar escena"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
-            </div>
-          )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8 text-red-400 hover:text-red-300"
+                  onClick={handleDeleteScene}
+                  disabled={isPending}
+                  title="Eliminar escena"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       </CardHeader>
 
