@@ -47,13 +47,13 @@ select is_empty(
   'un usuario externo no puede modificar episodios de otro workspace'
 );
 
--- Visitante anónimo: sin privilegios sobre tablas del dominio
+-- Visitante anónimo: Supabase concede privilegios de tabla a `anon` por
+-- defecto; la protección efectiva es RLS (todas las políticas son TO authenticated).
 select tests.authenticate_as_anon();
-select throws_ok(
-  $$ select count(*) from public.projects $$,
-  '42501',
-  null,
-  'el rol anon no puede leer proyectos'
+select is(
+  (select count(*)::int from public.projects),
+  0,
+  'el rol anon no ve proyectos'
 );
 
 select tests.clear_authentication();
