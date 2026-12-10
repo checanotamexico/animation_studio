@@ -72,7 +72,6 @@ export function NotificationBell({ userId, initial, initialUnread }: {
     <details className="relative z-20">
       <summary
         className="flex cursor-pointer list-none items-center gap-2 rounded-lg border border-border bg-white px-3 py-1.5 text-sm font-medium text-[#132238] shadow-2xs transition-colors hover:bg-[#EFECE4]"
-        aria-label={unread + " notificaciones sin leer"}
       >
         <Bell className="size-4 text-[#B84312]" aria-hidden />
         <span>Avisos</span>
