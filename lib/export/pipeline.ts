@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { createReadStream, createWriteStream } from "node:fs";
+import { createWriteStream } from "node:fs";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -23,13 +22,13 @@ import {
   encodeVertical,
   extractFrame,
   MediaToolError,
-  measureLoudness,
   probeMedia,
   renderSegment,
   type SegmentVisual,
 } from "@/lib/media/ffmpeg";
+import { validateExportArtifacts } from "@/lib/media/export-validator";
 import { buildSubtitleCues, toSrt, toWebVtt } from "@/lib/media/subtitles";
-import { validateMedia, type ValidationCheck } from "@/lib/media/validation";
+import type { ValidationCheck } from "@/lib/media/validation";
 import { createUserScopedSupabaseClient } from "@/lib/supabase/worker-client";
 import type { Database, Json, Tables } from "@/types/database";
 
@@ -41,7 +40,9 @@ import type { Database, Json, Tables } from "@/types/database";
  *  - EXTERNAL: toma el master terminado fuera (p. ej. Clipchamp) tal cual.
  *
  * En ambos casos deriva la vertical 9:16, subtítulos SRT/WebVTT, miniaturas,
- * checksum SHA-256 y valida todo con ffprobe antes de dejarlo en VALIDATING.
+ * inspecciona todos los artefactos finales (ffprobe, decodificación, sonoridad,
+ * silencio, sincronización, subtítulos, entregables y checksums SHA-256) y
+ * bloquea el paso a VALIDATING si falla cualquier check obligatorio.
  */
 
 type Client = SupabaseClient<Database>;
@@ -78,10 +79,13 @@ async function uploadFile(supabase: Client, local: string, remote: string, conte
   if (error) throw new Error(`No se pudo guardar ${path.basename(remote)}: ${error.message}`);
 }
 
-async function sha256File(file: string): Promise<string> {
-  const hash = createHash("sha256");
-  await streamPipeline(createReadStream(file), hash);
-  return hash.digest("hex");
+async function fileExistsNonEmpty(file: string): Promise<boolean> {
+  try {
+    const info = await stat(file);
+    return info.isFile() && info.size > 0;
+  } catch {
+    return false;
+  }
 }
 
 function extFor(uri: string, contentType: string | null): string {
@@ -155,6 +159,7 @@ export async function runExportPipeline(
   const plan = metadata.plan as unknown as StoredPlan | undefined;
   const external = metadata.external as unknown as ExternalSource | undefined;
   const base = `${row.workspace_id}/exports/${row.episode_id}/v${row.version_number}`;
+  const correlationId = `export-${row.id}-v${row.version_number}`;
   const warnings: string[] = [];
   let work = "";
 
@@ -169,7 +174,12 @@ export async function runExportPipeline(
       action: "EXPORT_FAILED",
       entityType: "export",
       entityId: row.id,
-      metadata: { episode_id: row.episode_id, version_number: row.version_number, reason: reason.slice(0, 500) },
+      metadata: {
+        episode_id: row.episode_id,
+        version_number: row.version_number,
+        correlation_id: correlationId,
+        reason: reason.slice(0, 500),
+      },
     });
   };
 
@@ -188,15 +198,39 @@ export async function runExportPipeline(
       master = await assembleInApp(supabase, plan, work, warnings);
     }
 
-    // 2. Derivados: vertical, miniaturas
+    // 2. Derivados: vertical y miniaturas (si el master es legible)
     const vertical = path.join(work, "vertical.mp4");
-    await encodeVertical(master, vertical, VERTICAL_9_16);
-    const masterProbe = await probeMedia(master);
     const thumbnail = path.join(work, "thumbnail.jpg");
     const cover = path.join(work, "cover.png");
-    const frameAt = Math.min(2, Math.max(0, masterProbe.durationSec / 3));
-    await extractFrame(master, thumbnail, { atSec: frameAt, ...THUMBNAIL_SPECS.landscape, jpegQuality: 3 });
-    await extractFrame(vertical, cover, { atSec: frameAt, ...THUMBNAIL_SPECS.cover });
+
+    let initialMasterProbe = null;
+    try {
+      initialMasterProbe = await probeMedia(master);
+    } catch {
+      // Un master corrupto o ilegible pasará al validador para generar diagnóstico estructurado.
+    }
+
+    if (initialMasterProbe?.video) {
+      try {
+        await encodeVertical(master, vertical, VERTICAL_9_16);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "error desconocido";
+        warnings.push(`No se pudo derivar la vertical 9:16: ${msg}`);
+      }
+      const frameAt = Math.min(2, Math.max(0, initialMasterProbe.durationSec / 3));
+      try {
+        await extractFrame(master, thumbnail, { atSec: frameAt, ...THUMBNAIL_SPECS.landscape, jpegQuality: 3 });
+      } catch {
+        // Se registrará en el informe de validación como entregable faltante/inválido.
+      }
+      if (await fileExistsNonEmpty(vertical)) {
+        try {
+          await extractFrame(vertical, cover, { atSec: frameAt, ...THUMBNAIL_SPECS.cover });
+        } catch {
+          // Se registrará en el informe de validación.
+        }
+      }
+    }
 
     // 3. Subtítulos es-MX: los del master externo si vinieron, si no del diálogo
     const srt = path.join(work, "subtitles.srt");
@@ -206,87 +240,160 @@ export async function runExportPipeline(
     const cues = buildSubtitleCues(
       (plan?.segments ?? []).map((s) => ({ durationSec: s.durationSec, dialogue: s.dialogue })),
     );
-    if (!external?.srt_uri) await writeFile(srt, toSrt(cues));
-    if (!external?.vtt_uri) await writeFile(vtt, toWebVtt(cues, SUBTITLE_LANGUAGE));
+    if (!external?.srt_uri) await writeFile(srt, toSrt(cues), "utf8");
+    if (!external?.vtt_uri) await writeFile(vtt, toWebVtt(cues, SUBTITLE_LANGUAGE), "utf8");
 
-    // 4. Validación técnica (ffprobe + sonoridad) y checksum
-    const [masterLoudness, verticalProbe] = await Promise.all([measureLoudness(master), probeMedia(vertical)]);
-    const verticalLoudness = await measureLoudness(vertical);
-    const target = plan?.target_duration_sec ?? null;
-    const masterReport = validateMedia(masterProbe, masterLoudness, MASTER_16_9, { targetDurationSec: target });
-    const verticalReport = validateMedia(verticalProbe, verticalLoudness, VERTICAL_9_16);
-    const thumbSize = (await stat(thumbnail)).size;
-    const deliverables: ValidationCheck[] = [
-      {
-        id: "thumbnail",
-        label: "Miniatura 1280×720 JPG < 2 MB",
-        passed: thumbSize < THUMBNAIL_SPECS.landscape.maxBytes,
-        detail: `${Math.round(thumbSize / 1024)} KB`,
-      },
-      {
-        id: "subtitles",
-        label: "Subtítulos SRT y WebVTT (es-MX)",
-        passed: (await stat(srt)).size > 0 && (await stat(vtt)).size > 0,
-        detail: external?.srt_uri || external?.vtt_uri ? "provistos con el master externo" : `${cues.length} subtítulo(s) desde el diálogo`,
-      },
-    ];
-    const checksum = await sha256File(master);
-    const checklist = plan?.checklist ?? { passed: true, checks: [] };
-    const passed =
-      masterReport.passed &&
-      verticalReport.passed &&
-      deliverables.every((d) => d.passed) &&
-      checklist.passed;
+    // 3b. Manifiesto / paquete de producción para validar su existencia, JSON y SHA-256
+    let bundleLocal: string | null = null;
+    if (row.bundle_uri) {
+      const targetBundle = path.join(work, "paquete-produccion.json");
+      try {
+        await downloadToFile(supabase, row.bundle_uri, targetBundle);
+        bundleLocal = targetBundle;
+      } catch {
+        bundleLocal = targetBundle; // Inexistente en disco → el validador reportará el faltante
+      }
+    }
 
-    // 5. Guardar entregables
-    const files = {
+    // 4. Validación audiovisual automatizada de extremo a extremo sobre artefactos finales
+    const files: Record<string, string> = {
       master: `${base}/master-16x9.mp4`,
       vertical: `${base}/vertical-9x16.mp4`,
       srt: `${base}/subtitulos.${SUBTITLE_LANGUAGE}.srt`,
       vtt: `${base}/subtitulos.${SUBTITLE_LANGUAGE}.vtt`,
       thumbnail: `${base}/miniatura-1280x720.jpg`,
       cover: `${base}/portada-1080x1920.png`,
+      report: `${base}/validacion-reporte.json`,
       ...(row.bundle_uri ? { bundle: row.bundle_uri } : {}),
     };
-    await uploadFile(supabase, master, files.master, "video/mp4");
-    await uploadFile(supabase, vertical, files.vertical, "video/mp4");
-    await uploadFile(supabase, srt, files.srt, "application/x-subrip");
-    await uploadFile(supabase, vtt, files.vtt, "text/vtt");
-    await uploadFile(supabase, thumbnail, files.thumbnail, "image/jpeg");
-    await uploadFile(supabase, cover, files.cover, "image/png");
+
+    const plannedDurationSec =
+      row.source === "IN_APP" && plan?.segments?.length
+        ? plan.segments.reduce((sum, s) => sum + Math.max(0, s.durationSec), 0)
+        : null;
+    const expectedDialogueCount = (plan?.segments ?? []).filter((s) => Boolean(s.dialogue?.trim())).length;
+
+    const validationResult = await validateExportArtifacts({
+      exportId: row.id,
+      correlationId,
+      presetId: row.preset,
+      source: row.source,
+      artifacts: {
+        master: { localPath: master, storagePath: files.master, contentType: "video/mp4", required: true },
+        vertical: { localPath: vertical, storagePath: files.vertical, contentType: "video/mp4", required: true },
+        srt: { localPath: srt, storagePath: files.srt, contentType: "application/x-subrip", required: true },
+        vtt: { localPath: vtt, storagePath: files.vtt, contentType: "text/vtt", required: true },
+        thumbnail: { localPath: thumbnail, storagePath: files.thumbnail, contentType: "image/jpeg", required: true },
+        cover: { localPath: cover, storagePath: files.cover, contentType: "image/png", required: true },
+        ...(row.bundle_uri
+          ? {
+              bundle: {
+                localPath: bundleLocal,
+                storagePath: row.bundle_uri,
+                contentType: "application/json",
+                required: true,
+              },
+            }
+          : {}),
+      },
+      targetDurationSec: plan?.target_duration_sec ?? null,
+      plannedDurationSec,
+      expectedDialogueCount,
+      subtitleLanguage: SUBTITLE_LANGUAGE,
+      externalSubtitles: {
+        srt: Boolean(external?.srt_uri),
+        vtt: Boolean(external?.vtt_uri),
+      },
+      checklist: plan?.checklist ?? { passed: true, checks: [] },
+      pipelineWarnings: warnings,
+    });
+
+    const { report } = validationResult;
+    const reportPath = path.join(work, "validacion-reporte.json");
+    await writeFile(reportPath, JSON.stringify(report, null, 2), "utf8");
+
+    console.info(
+      JSON.stringify({
+        event: "export_validation_completed",
+        export_id: row.id,
+        correlation_id: correlationId,
+        preset_id: report.preset_id,
+        contract_version: report.contract_version,
+        source: row.source,
+        status: report.status,
+        passed: report.passed,
+        summary: report.summary,
+        ffmpeg_version: report.observability.ffmpeg_version,
+        ffprobe_version: report.observability.ffprobe_version,
+        duration_ms: report.observability.duration_ms,
+      }),
+    );
+
+    // 5. Subir entregables generados (y el informe de validación) para inspección/descarga
+    const uploadedFiles: Record<string, string> = {
+      ...(row.bundle_uri ? { bundle: row.bundle_uri } : {}),
+    };
+    const uploads: Array<[string, string, string, string]> = [
+      ["master", master, files.master, "video/mp4"],
+      ["vertical", vertical, files.vertical, "video/mp4"],
+      ["srt", srt, files.srt, "application/x-subrip"],
+      ["vtt", vtt, files.vtt, "text/vtt"],
+      ["thumbnail", thumbnail, files.thumbnail, "image/jpeg"],
+      ["cover", cover, files.cover, "image/png"],
+      ["report", reportPath, files.report, "application/json"],
+    ];
+    for (const [key, local, remote, contentType] of uploads) {
+      if (await fileExistsNonEmpty(local)) {
+        await uploadFile(supabase, local, remote, contentType);
+        uploadedFiles[key] = remote;
+      }
+    }
+
+    const thumbRec = report.artifacts.find((a) => a.key === "thumbnail");
+    const coverRec = report.artifacts.find((a) => a.key === "cover");
 
     const technical = {
-      master: { ...masterProbe, loudness: masterLoudness },
-      vertical: { ...verticalProbe, loudness: verticalLoudness },
-      thumbnail_bytes: thumbSize,
-      warnings,
+      master: validationResult.masterProbe
+        ? {
+            ...validationResult.masterProbe,
+            loudness: validationResult.masterLoudness,
+            silence: validationResult.masterSilence,
+            decode: validationResult.masterDecode,
+          }
+        : null,
+      vertical: validationResult.verticalProbe
+        ? {
+            ...validationResult.verticalProbe,
+            loudness: validationResult.verticalLoudness,
+            silence: validationResult.verticalSilence,
+            decode: validationResult.verticalDecode,
+          }
+        : null,
+      thumbnail: validationResult.thumbnailProbe,
+      cover: validationResult.coverProbe,
+      thumbnail_bytes: thumbRec?.size_bytes ?? 0,
+      cover_bytes: coverRec?.size_bytes ?? 0,
+      artifacts: report.artifacts,
+      observability: report.observability,
+      warnings: report.warnings,
     };
-    const validation = {
-      passed,
-      checked_at: new Date().toISOString(),
-      master: masterReport,
-      vertical: verticalReport,
-      deliverables,
-      checklist,
-    };
-    const failedLabels = [
-      ...masterReport.checks.filter((c) => !c.passed).map((c) => `master: ${c.label} (${c.detail})`),
-      ...verticalReport.checks.filter((c) => !c.passed).map((c) => `vertical: ${c.label} (${c.detail})`),
-      ...deliverables.filter((c) => !c.passed).map((c) => `${c.label} (${c.detail})`),
-      ...checklist.checks.filter((c) => !c.passed).map((c) => `${c.label} (${c.detail})`),
-    ];
 
-    const update = {
-      master_uri: files.master,
-      checksum_sha256: checksum,
-      duration_sec: Math.round(masterProbe.durationSec),
+    const update: Partial<Tables<"exports">> = {
+      master_uri: uploadedFiles.master ?? null,
+      checksum_sha256: validationResult.masterSha256,
+      duration_sec: validationResult.masterProbe
+        ? Math.round(validationResult.masterProbe.durationSec)
+        : row.duration_sec,
       technical_metadata: technical as unknown as Json,
-      validation: validation as unknown as Json,
-      metadata: { ...metadata, files } as unknown as Json,
+      validation: report as unknown as Json,
+      metadata: { ...metadata, files: uploadedFiles } as unknown as Json,
     };
 
-    if (!passed) {
-      await fail(`No pasó la validación automática: ${failedLabels.join("; ")}`, update);
+    if (!report.passed) {
+      await fail(
+        `No pasó la validación automática: ${report.blocking_failures.join("; ") || "requisitos obligatorios incumplidos"}`,
+        update,
+      );
       return;
     }
 
@@ -305,10 +412,19 @@ export async function runExportPipeline(
       metadata: {
         episode_id: row.episode_id,
         version_number: row.version_number,
+        correlation_id: correlationId,
+        preset: report.preset_id,
+        contract_version: report.contract_version,
         source: row.source,
-        duration_sec: Math.round(masterProbe.durationSec),
-        checksum_sha256: checksum,
-        loudness_lufs: masterLoudness?.integratedLufs ?? null,
+        validation_status: report.status,
+        warnings_count: report.summary.warnings,
+        duration_sec: validationResult.masterProbe
+          ? Math.round(validationResult.masterProbe.durationSec)
+          : null,
+        checksum_sha256: validationResult.masterSha256,
+        loudness_lufs: validationResult.masterLoudness?.integratedLufs ?? null,
+        ffmpeg_version: report.observability.ffmpeg_version,
+        ffprobe_version: report.observability.ffprobe_version,
       },
     });
   } catch (err) {

@@ -1,9 +1,15 @@
+import { stat } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import {
   parseFfprobeJson,
   parseLoudnormOutput,
+  parseMediaToolVersion,
+  parseSilenceDetectOutput,
+  type DecodeIntegrityResult,
+  type ImageProbe,
   type LoudnessMeasure,
   type MediaProbe,
+  type SilenceAnalysis,
 } from "@/lib/media/validation";
 import { STANDARD_AUDIO, type ExportPresetDefinition } from "@/lib/export/presets";
 
@@ -72,6 +78,37 @@ export async function runFfmpeg(args: string[], timeoutMs = 240_000): Promise<Ru
   return run(ffmpegPath(), ["-hide_banner", "-nostdin", "-y", ...args], timeoutMs);
 }
 
+export interface MediaToolVersions {
+  ffmpegVersion: string | null;
+  ffprobeVersion: string | null;
+  ffmpegBanner: string | null;
+  ffprobeBanner: string | null;
+}
+
+let cachedVersions: { key: string; value: MediaToolVersions } | null = null;
+
+/** Consulta y cachea las versiones de FFmpeg/ffprobe para observabilidad (sin exponer rutas ni secretos). */
+export async function getMediaToolVersions(): Promise<MediaToolVersions> {
+  const key = `${ffmpegPath()}|${ffprobePath()}`;
+  if (cachedVersions?.key === key) return cachedVersions.value;
+
+  const [ffRes, fpRes] = await Promise.all([
+    run(ffmpegPath(), ["-version"], 15_000).catch(() => null),
+    run(ffprobePath(), ["-version"], 15_000).catch(() => null),
+  ]);
+  const ff = ffRes ? parseMediaToolVersion(ffRes.stdout) : { version: null, banner: null };
+  const fp = fpRes ? parseMediaToolVersion(fpRes.stdout) : { version: null, banner: null };
+
+  const value: MediaToolVersions = {
+    ffmpegVersion: ff.version,
+    ffprobeVersion: fp.version,
+    ffmpegBanner: ff.banner,
+    ffprobeBanner: fp.banner,
+  };
+  cachedVersions = { key, value };
+  return value;
+}
+
 export async function probeMedia(file: string): Promise<MediaProbe> {
   const { stdout } = await run(
     ffprobePath(),
@@ -79,6 +116,91 @@ export async function probeMedia(file: string): Promise<MediaProbe> {
     60_000,
   );
   return parseFfprobeJson(JSON.parse(stdout));
+}
+
+/** Inspecciona una imagen entregable (miniatura/portada) con ffprobe. */
+export async function probeImage(file: string): Promise<ImageProbe> {
+  const [info, { stdout }] = await Promise.all([
+    stat(file),
+    run(
+      ffprobePath(),
+      ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", file],
+      30_000,
+    ),
+  ]);
+  const data = JSON.parse(stdout) as {
+    format?: { format_name?: string };
+    streams?: Array<{ codec_type?: string; codec_name?: string; width?: number; height?: number }>;
+  };
+  const stream = (data.streams ?? []).find((s) => s.codec_type === "video");
+  if (!stream || !stream.width || !stream.height) {
+    throw new MediaToolError("La imagen no contiene un stream visual legible.", stdout.slice(0, 500));
+  }
+  const codec = stream.codec_name ? String(stream.codec_name) : null;
+  const formatName = String(data.format?.format_name ?? codec ?? "").toLowerCase();
+  const normalizedFormat =
+    codec === "mjpeg" || formatName.includes("jpeg") || formatName.includes("mjpeg")
+      ? "jpg"
+      : codec === "png" || formatName.includes("png")
+        ? "png"
+        : formatName || "unknown";
+  return {
+    format: normalizedFormat,
+    codec,
+    width: Number(stream.width),
+    height: Number(stream.height),
+    sizeBytes: info.size,
+  };
+}
+
+/** Decodifica el archivo completo a null con `-v error -xerror` para detectar corrupción o truncamiento. */
+export async function verifyMediaDecode(file: string, timeoutMs = 180_000): Promise<DecodeIntegrityResult> {
+  try {
+    const { stderr } = await runFfmpeg(
+      ["-v", "error", "-xerror", "-i", file, "-f", "null", "-"],
+      timeoutMs,
+    );
+    const errors = stderr
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    return {
+      ok: errors.length === 0,
+      errorCount: errors.length,
+      errors: errors.slice(0, 10),
+    };
+  } catch (err) {
+    const rawStderr = err instanceof MediaToolError ? err.stderr : "";
+    const lines = rawStderr
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const message = err instanceof Error ? err.message : "Error de decodificación";
+    return {
+      ok: false,
+      errorCount: Math.max(1, lines.length),
+      errors: lines.length > 0 ? lines.slice(0, 10) : [message],
+    };
+  }
+}
+
+/** Detecta tramos de silencio prolongado usando `silencedetect`. */
+export async function detectAudioSilence(
+  file: string,
+  totalDurationSec: number,
+  options: { noiseDb?: number; minDurationSec?: number } = {},
+): Promise<SilenceAnalysis | null> {
+  const noiseDb = options.noiseDb ?? -50;
+  const minDurationSec = options.minDurationSec ?? 2.0;
+  try {
+    const { stderr } = await runFfmpeg(
+      ["-i", file, "-vn", "-af", `silencedetect=n=${noiseDb}dB:d=${minDurationSec}`, "-f", "null", "-"],
+      180_000,
+    );
+    return parseSilenceDetectOutput(stderr, totalDurationSec, { noiseDb, minDurationSec });
+  } catch {
+    return null;
+  }
 }
 
 /** Mide sonoridad integrada y pico verdadero (EBU R128) con `loudnorm`. */

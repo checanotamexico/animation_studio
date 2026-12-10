@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { STUDIO_ASSETS_BUCKET } from "@/lib/domain/metadata";
 import { createClient } from "@/lib/supabase/server";
 
-const FILE_KEYS = new Set(["master", "vertical", "srt", "vtt", "thumbnail", "cover", "bundle"]);
+const FILE_KEYS = new Set(["master", "vertical", "srt", "vtt", "thumbnail", "cover", "bundle", "report"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**

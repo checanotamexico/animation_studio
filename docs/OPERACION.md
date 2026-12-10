@@ -149,6 +149,7 @@ No hay botón en la aplicación (es irreversible). Procedimiento:
 | Señal | Dónde |
 |---|---|
 | Salud de la cola de IA | Panel **Producción**; RPC `generation_health()` |
+| Validación audiovisual de exportaciones | Logs (`export_validation_completed`), panel **Exportación → Detalle** y [Guía de validación](./VALIDACION_EXPORTACION.md) |
 | Errores de funciones | Vercel → *Logs* (`[ops/retention]`, `generation.*`) |
 | Ejecuciones de cron | `select * from cron.job_run_details order by start_time desc limit 20;` |
 | Respuestas de `pg_net` | `select * from net._http_response order by created desc limit 20;` |
