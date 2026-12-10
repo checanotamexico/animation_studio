@@ -60,7 +60,7 @@ export default async function LoginPage({
           />
 
           <p className="text-center text-xs text-[#2D3748]/80">
-            Michiestudio IA Animacion · by Checa Nota México · Supabase Auth + RLS
+            Michiestudio IA Animacion · by Checa Nota México
           </p>
         </div>
       </div>

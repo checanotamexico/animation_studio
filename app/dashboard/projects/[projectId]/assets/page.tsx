@@ -13,6 +13,7 @@ import {
   canApproveContent,
   canManageAssets,
   requireProjectAccess,
+  ROLE_LABELS,
 } from "@/lib/auth/permissions";
 import { STUDIO_ASSETS_BUCKET } from "@/lib/domain/metadata";
 import type { Tables } from "@/types/database";
@@ -131,7 +132,7 @@ export default async function ProjectAssetsLibraryPage({
           <ChevronRight className="h-3.5 w-3.5" />
           <span className="text-foreground">{project.title}</span>
           <ChevronRight className="h-3.5 w-3.5" />
-          <span className="text-[#C84B14]">Activos y Personajes</span>
+          <span className="text-[#B84312]">Activos y Personajes</span>
         </div>
 
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -140,9 +141,9 @@ export default async function ProjectAssetsLibraryPage({
               Biblioteca de Personajes y Activos · {project.title}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Gestiona fichas con rasgos bloqueados (FR-009), repositorio en{" "}
+              Gestiona fichas con rasgos bloqueados, repositorio en{" "}
               <code className="font-mono">studio-assets</code> con licencia
-              obligatoria (FR-013) y aprobación inmutable (FR-011).
+              obligatoria y aprobación inmutable.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -166,13 +167,10 @@ export default async function ProjectAssetsLibraryPage({
         <div className="flex items-start gap-3 rounded-lg border border-[#FF6B2B]/35 bg-[#FF6B2B]/10 p-4 text-sm text-[#9A3412]">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
-            Tu rol actual es <code className="font-mono">{role}</code> (solo
-            lectura en la biblioteca). Para crear personajes o subir activos se
-            requiere <code className="font-mono">CHARACTER_DESIGNER</code>,{" "}
-            <code className="font-mono">ANIMATOR_3D</code>,{" "}
-            <code className="font-mono">EDITOR</code>,{" "}
-            <code className="font-mono">CREATIVE_DIRECTOR</code> o{" "}
-            <code className="font-mono">PRODUCER_ADMIN</code>.
+            Tu rol actual es {ROLE_LABELS[role]} (solo lectura en la
+            biblioteca). Para crear personajes o subir activos se requiere
+            Character Designer, 3D Animator, Editor, Creative Director o
+            Producer Admin.
           </div>
         </div>
       )}

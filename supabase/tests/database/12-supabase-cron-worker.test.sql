@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(6);
+select plan(8);
 
 select is((select schedule from cron.job where jobname = 'studio-generation-worker'),
   '* * * * *', 'El worker se dispara cada minuto desde Supabase Cron');
@@ -10,6 +10,10 @@ select is((select schedule from cron.job where jobname = 'studio-cron-history-cl
   '17 4 * * *', 'El historial de cron se limpia a diario');
 select is(generation_internal.trigger_worker(), null::bigint,
   'Sin secretos en Vault el job no hace ninguna llamada');
+select is((select schedule from cron.job where jobname = 'studio-retention-daily'),
+  '41 5 * * *', 'La retención PD-06 se dispara a diario');
+select is(generation_internal.trigger_retention(), null::bigint,
+  'Sin secretos en Vault la retención no hace ninguna llamada');
 
 select vault.create_secret('http://inseguro.invalid/api/tasks/process', 'studio_worker_url');
 select vault.create_secret('token-de-prueba', 'studio_worker_token');

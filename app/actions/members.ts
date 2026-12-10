@@ -341,3 +341,34 @@ export async function updateMyProfileAction(
   revalidatePath("/dashboard", "layout");
   return { success: true };
 }
+
+const anonymizeSchema = z.object({
+  workspaceId: z.string().uuid("Workspace inválido."),
+  userId: z.string().uuid("Usuario inválido."),
+});
+
+/**
+ * PD-06: las cuentas se suspenden, no se borran. A petición de la persona, su
+ * perfil se anonimiza ("Usuario eliminado"); el historial y la auditoría se conservan.
+ */
+export async function anonymizeMemberAction(input: {
+  workspaceId: string;
+  userId: string;
+}): Promise<{ error?: string }> {
+  const parsed = anonymizeSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Datos inválidos." };
+  }
+  try {
+    const { supabase } = await requireWorkspaceRole(parsed.data.workspaceId, MEMBER_ADMIN_ROLES);
+    const { error } = await supabase.rpc("anonymize_member_profile", {
+      p_workspace_id: parsed.data.workspaceId,
+      p_user_id: parsed.data.userId,
+    });
+    if (error) return { error: error.message };
+    revalidateAdmin();
+    return {};
+  } catch (err) {
+    return { error: errorMessage(err, "Error inesperado al anonimizar la cuenta.") };
+  }
+}

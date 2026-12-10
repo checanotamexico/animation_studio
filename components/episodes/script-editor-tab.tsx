@@ -191,7 +191,7 @@ export function ScriptEditorTab({
       } else {
         setFeedback({
           type: "success",
-          message: `Versión v${selectedScript.version_number} APROBADA y bloqueada contra edición (FR-011).`,
+          message: `Versión v${selectedScript.version_number} APROBADA y bloqueada contra edición.`,
         });
         router.refresh();
       }
@@ -208,11 +208,11 @@ export function ScriptEditorTab({
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
               <CardTitle className="text-base">
-                Editor de Guion Versionado (FR-007)
+                Editor de Guion Versionado
               </CardTitle>
               <CardDescription>
                 Cada versión relevante se conserva de forma histórica. Las
-                versiones aprobadas quedan inmutables (FR-011).
+                versiones aprobadas quedan inmutables.
               </CardDescription>
             </div>
 
@@ -271,7 +271,7 @@ export function ScriptEditorTab({
                   {selectedScript.status})
                 </p>
                 <p className="mt-0.5 text-[#126B47]/80">
-                  Por regla FR-011 no se puede sobrescribir una versión aprobada
+                  Por regla no se puede sobrescribir una versión aprobada
                   u obsoleta. Edita el texto si deseas derivar cambios y haz
                   clic en{" "}
                   <strong>
@@ -406,7 +406,7 @@ export function ScriptEditorTab({
                     disabled={!canApprove || isPending}
                     title={
                       !canApprove
-                        ? "Solo CREATIVE_DIRECTOR o PRODUCER_ADMIN pueden aprobar guiones"
+                        ? "Solo Creative Director o Producer Admin pueden aprobar guiones"
                         : undefined
                     }
                   >
@@ -423,7 +423,7 @@ export function ScriptEditorTab({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <History className="h-4 w-4 text-[#FF6B2B]" />
+            <History className="h-4 w-4 text-[#B84312]" />
             Historial de Versiones ({scripts.length})
           </CardTitle>
           <CardDescription>
@@ -456,7 +456,7 @@ export function ScriptEditorTab({
                       <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold">
                         v{sc.version_number}
                         {sc.status === "APPROVED" && (
-                          <CheckCircle2 className="h-3.5 w-3.5 text-[#1E9E6A]" />
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[#126B47]" />
                         )}
                       </span>
                       <Badge

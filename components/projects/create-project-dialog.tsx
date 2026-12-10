@@ -49,7 +49,7 @@ export function CreateProjectDialog({
           disabled={disabled}
           title={
             disabled
-              ? "Solo los usuarios con rol PRODUCER_ADMIN pueden crear proyectos"
+              ? "Solo Producer Admin puede crear proyectos"
               : undefined
           }
         >
@@ -62,9 +62,8 @@ export function CreateProjectDialog({
         <DialogHeader>
           <DialogTitle>Nuevo Proyecto Audiovisual</DialogTitle>
           <DialogDescription>
-            El proyecto se inicializará en estado{" "}
-            <code className="font-mono text-foreground">DRAFT</code> y el evento
-            quedará registrado en <code className="font-mono">audit_logs</code>.
+            El proyecto se creará como borrador y el evento quedará registrado
+            en la auditoría.
           </DialogDescription>
         </DialogHeader>
 

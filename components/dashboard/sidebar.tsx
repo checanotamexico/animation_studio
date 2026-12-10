@@ -5,8 +5,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Box,
+  BarChart3,
   CheckCircle2,
   Cpu,
+  History,
   Film,
   FolderKanban,
   LayoutDashboard,
@@ -29,7 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { canManageMembers, ROLE_LABELS } from "@/lib/auth/roles";
+import { canApproveContent, canManageMembers, ROLE_LABELS } from "@/lib/auth/roles";
 import type { ProjectStatus, WorkspaceRole } from "@/types/database";
 
 interface SidebarProps {
@@ -101,6 +103,8 @@ export function DashboardSidebar({
     /^\/dashboard\/projects\/[^/]+\/review(\/|$)/.test(pathname);
   const isMembersActive = pathname.startsWith("/dashboard/admin/members");
   const isProvidersActive = pathname.startsWith("/dashboard/admin/providers");
+  const isAuditActive = pathname.startsWith("/dashboard/admin/audit");
+  const isPilotActive = pathname.startsWith("/dashboard/pilot");
   const isExportActive =
     pathname === "/dashboard/export" ||
     pathname.startsWith("/dashboard/export/") ||
@@ -278,6 +282,22 @@ export function DashboardSidebar({
               <span>Exportación</span>
             </Link>
           </div>
+        </div>
+
+        <div className="space-y-1">
+          <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Seguimiento
+          </p>
+          <Link href="/dashboard/pilot" className={navLinkClass(isPilotActive)}>
+            <BarChart3 className="h-4 w-4 shrink-0" />
+            <span>Reporte del piloto</span>
+          </Link>
+          {canApproveContent(role) && (
+            <Link href="/dashboard/admin/audit" className={navLinkClass(isAuditActive)}>
+              <History className="h-4 w-4 shrink-0" />
+              <span>Auditoría</span>
+            </Link>
+          )}
         </div>
 
         {canManageMembers(role) && (

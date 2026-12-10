@@ -47,7 +47,7 @@ export default async function ProjectProductionPage({
           <ChevronRight className="h-3.5 w-3.5" />
           <span className="text-foreground">{project.title}</span>
           <ChevronRight className="h-3.5 w-3.5" />
-          <span className="text-[#C84B14]">Producción IA</span>
+          <span className="text-[#B84312]">Producción IA</span>
         </div>
 
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -57,7 +57,7 @@ export default async function ProjectProductionPage({
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Generaciones asíncronas de escenas, seguimiento de costos,
-              reintentos sin sobrescritura (FR-017) y promoción a Biblioteca de
+              reintentos sin sobrescritura y promoción a Biblioteca de
               Activos.
             </p>
           </div>

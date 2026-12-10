@@ -13,6 +13,7 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  anonymizeMemberAction,
   changeMemberRoleAction,
   inviteMemberAction,
   revokeInvitationAction,
@@ -90,7 +91,7 @@ function InviteForm({ workspaceId }: { workspaceId: string }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <UserPlus className="h-4 w-4 text-[#C84B14]" />
+          <UserPlus className="h-4 w-4 text-[#B84312]" />
           Invitar a una persona
         </CardTitle>
         <CardDescription>
@@ -228,6 +229,21 @@ function MemberRowView({
     });
   }
 
+  function anonymize() {
+    if (
+      !window.confirm(
+        `¿Anonimizar a ${member.displayName}? Su nombre pasará a "Usuario eliminado" y se borrará su correo del perfil. El historial se conserva. No se puede deshacer.`,
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    startTransition(async () => {
+      const result = await anonymizeMemberAction({ workspaceId, userId: member.userId });
+      if (result.error) setError(result.error);
+    });
+  }
+
   return (
     <tr className="align-middle" data-testid={`member-${member.email ?? member.userId}`}>
       <td className="py-3 pr-4">
@@ -281,7 +297,12 @@ function MemberRowView({
             )}
             {member.status === "SUSPENDED" ? "Reactivar" : "Suspender"}
           </Button>
-          {error && <p className="max-w-xs text-xs text-red-400">{error}</p>}
+          {member.status === "SUSPENDED" && !isSelf && member.displayName !== "Usuario eliminado" && (
+            <Button type="button" size="sm" variant="ghost" onClick={anonymize} disabled={isPending}>
+              Anonimizar
+            </Button>
+          )}
+          {error && <p role="alert" className="max-w-xs text-xs text-red-700">{error}</p>}
         </div>
       </td>
     </tr>
@@ -308,7 +329,7 @@ function InvitationRowView({
           {expired ? "vencida" : `vence el ${formatDate(invitation.expiresAt)}`}
           {invitation.invitedBy ? ` · invitó ${invitation.invitedBy}` : ""}
         </p>
-        {error && <p className="text-xs text-red-400">{error}</p>}
+        {error && <p className="text-xs text-red-700">{error}</p>}
       </div>
       <Button
         type="button"
@@ -362,7 +383,7 @@ function ReviewSettingsCard({
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <ShieldCheck className="h-4 w-4 text-[#C84B14]" />
+          <ShieldCheck className="h-4 w-4 text-[#B84312]" />
           Reglas de aprobación
         </CardTitle>
       </CardHeader>
@@ -385,7 +406,7 @@ function ReviewSettingsCard({
             </span>
           </span>
         </label>
-        {error && <p className="text-xs text-red-400">{error}</p>}
+        {error && <p className="text-xs text-red-700">{error}</p>}
       </CardContent>
     </Card>
   );

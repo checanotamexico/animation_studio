@@ -84,12 +84,28 @@ export default async function DashboardLayout({
               <span className="hidden sm:inline text-[#2D3748]/50">·</span>
               <span className="hidden sm:inline">by Checa Nota México</span>
             </div>
+            <div className="flex items-center gap-2">
+            <form action="/dashboard/search" method="get" role="search" className="hidden sm:block">
+              <label htmlFor="global-search" className="sr-only">
+                Buscar en el workspace
+              </label>
+              <input
+                id="global-search"
+                name="q"
+                type="search"
+                minLength={2}
+                maxLength={200}
+                placeholder="Buscar proyectos, episodios, escenas…"
+                className="h-8 w-64 rounded-md border border-border bg-white px-3 text-xs text-[#132238] placeholder:text-[#2D3748]/70 focus:outline-none focus:ring-2 focus:ring-[#FF6B2B]/40"
+              />
+            </form>
             <NotificationBell
               key={user.id}
               userId={user.id}
               initial={notifications ?? []}
               initialUnread={unread ?? 0}
             />
+            </div>
           </div>
           {children}
         </div>

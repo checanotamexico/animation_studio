@@ -108,7 +108,7 @@ export function AuthForm({
             role="status"
             className="flex items-start gap-2 rounded-lg border border-[#1E9E6A]/40 bg-[#1E9E6A]/10 p-3 text-sm text-[#126B47]"
           >
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#1E9E6A]" />
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#126B47]" />
             <span>{activeState.success}</span>
           </div>
         )}

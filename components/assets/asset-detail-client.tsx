@@ -219,7 +219,7 @@ export function AssetDetailClient({
       } else {
         setFeedback({
           type: "success",
-          message: `Versión v${selectedAsset.version_number} APROBADA y bloqueada de forma inmutable (FR-011).`,
+          message: `Versión v${selectedAsset.version_number} APROBADA y bloqueada de forma inmutable.`,
         });
         router.refresh();
       }
@@ -274,7 +274,7 @@ export function AssetDetailClient({
             {isLocked && (
               <Badge variant="success" className="font-mono text-[10px]">
                 <Lock className="mr-1 h-3 w-3" />
-                Inmutable FR-011
+                Inmutable
               </Badge>
             )}
           </div>
@@ -343,7 +343,7 @@ export function AssetDetailClient({
 
                 <div className="space-y-3 rounded-lg border border-border bg-background/50 p-3.5">
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#126B47]">
-                    Procedencia y Licencia (FR-013)
+                    Procedencia y Licencia
                   </p>
                   <div className="space-y-1.5">
                     <Label>Origen *</Label>
@@ -489,7 +489,7 @@ export function AssetDetailClient({
               disabled={!canApprove || isPending || Boolean(selectedConsentProblem)}
               title={
                 !canApprove
-                  ? "Solo CREATIVE_DIRECTOR o PRODUCER_ADMIN pueden aprobar activos"
+                  ? "Solo Creative Director o Producer Admin pueden aprobar activos"
                   : selectedConsentProblem
                     ? `No se puede aprobar: ${selectedConsentProblem}. Edita la licencia de esta versión.`
                     : undefined
@@ -525,13 +525,10 @@ export function AssetDetailClient({
           <div>
             <p className="font-semibold">
               Versión v{selectedAsset.version_number} bloqueada tras aprobación
-              (FR-011)
             </p>
             <p className="mt-0.5 text-xs text-[#126B47]/85">
-              Tanto los triggers de PostgreSQL como las Server Actions impiden
-              modificar <code className="font-mono">uri</code>,{" "}
-              <code className="font-mono">version_number</code> o{" "}
-              <code className="font-mono">license_info</code> de este registro.
+              No se puede modificar el archivo, el número de versión ni la
+              licencia de esta versión.
               Para iterar, sube una nueva versión{" "}
               <code className="font-mono">v{maxVersion + 1}</code> en estado{" "}
               <code className="font-mono">DRAFT</code>.
@@ -583,7 +580,7 @@ export function AssetDetailClient({
               <div className="flex items-center justify-between gap-2">
                 <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#126B47]">
                   <ShieldCheck className="h-4 w-4" />
-                  Procedencia y Licencia (FR-013)
+                  Procedencia y Licencia
                 </p>
 
                 {!isLocked && canEdit ? (
@@ -727,7 +724,7 @@ export function AssetDetailClient({
 
             {/* Scenes using this exact version */}
             <div className="rounded-lg border border-border bg-background/50 p-4 space-y-2.5">
-              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#C84B14]">
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#B84312]">
                 <Link2 className="h-4 w-4" />
                 Escenas que fijan exactamente v{selectedAsset.version_number} (
                 {selectedView.linkedScenes.length})
@@ -764,7 +761,7 @@ export function AssetDetailClient({
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <History className="h-4 w-4 text-[#FF6B2B]" />
+              <History className="h-4 w-4 text-[#B84312]" />
               Historial de Versiones ({versions.length})
             </CardTitle>
             <CardDescription>
@@ -790,7 +787,7 @@ export function AssetDetailClient({
                     <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold">
                       v{v.asset.version_number}
                       {v.asset.status === "APPROVED" && (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-[#1E9E6A]" />
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[#126B47]" />
                       )}
                     </span>
                     <Badge

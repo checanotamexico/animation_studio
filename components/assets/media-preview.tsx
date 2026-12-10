@@ -46,9 +46,9 @@ export function MediaPreview({
   return (
     <div className="flex flex-col items-center gap-3 p-6 text-center text-xs text-muted-foreground">
       {category === "model" || category === "rig" ? (
-        <Box className="h-8 w-8 text-[#C84B14]" />
+        <Box className="h-8 w-8 text-[#B84312]" />
       ) : (
-        <FileText className="h-8 w-8 text-[#C84B14]" />
+        <FileText className="h-8 w-8 text-[#B84312]" />
       )}
       <p>
         {category === "model" || category === "rig"

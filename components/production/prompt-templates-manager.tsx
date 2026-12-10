@@ -158,7 +158,7 @@ export function PromptTemplatesManager({
 
           <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>Nueva Plantilla de Prompt (FR-014)</DialogTitle>
+              <DialogTitle>Nueva Plantilla de Prompt</DialogTitle>
               <DialogDescription>
                 Crea plantillas reutilizables con variables dinámicas que se
                 autocompletan desde cada escena y sus personajes vinculados.
@@ -301,7 +301,7 @@ export function PromptTemplatesManager({
                       key={v.key}
                       type="button"
                       onClick={() => insertVariable(v.key)}
-                      className="rounded border border-border bg-secondary/80 px-2 py-0.5 font-mono text-[11px] text-[#C84B14] hover:border-primary cursor-pointer"
+                      className="rounded border border-border bg-secondary/80 px-2 py-0.5 font-mono text-[11px] text-[#B84312] hover:border-primary cursor-pointer"
                       title={`Insertar ${v.label}`}
                     >
                       + {v.key}

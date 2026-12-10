@@ -26,7 +26,9 @@ import {
   canApproveContent,
   canManageEpisodes,
   requireProjectAccess,
+  ROLE_LABELS,
 } from "@/lib/auth/permissions";
+import { EPISODE_STATUS_LABELS } from "@/lib/domain/lifecycle";
 import { formatDuration, parseCreativeBrief } from "@/lib/domain/metadata";
 import type { EpisodeStatus } from "@/types/database";
 
@@ -49,10 +51,17 @@ function episodeBadgeVariant(status: EpisodeStatus) {
 
 export default async function ProjectEpisodesPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ projectId: string }>;
+  searchParams: Promise<{ status?: string }>;
 }) {
   const { projectId } = await params;
+  const { status: statusParam } = await searchParams;
+  const episodeStatuses = Object.keys(EPISODE_STATUS_LABELS) as EpisodeStatus[];
+  const statusFilter = episodeStatuses.includes(statusParam as EpisodeStatus)
+    ? (statusParam as EpisodeStatus)
+    : null;
 
   let access;
   try {
@@ -74,7 +83,10 @@ export default async function ProjectEpisodesPage({
     .eq("project_id", project.id)
     .order("number", { ascending: true });
 
-  const episodes = episodesRows ?? [];
+  const allEpisodes = episodesRows ?? [];
+  const episodes = statusFilter
+    ? allEpisodes.filter((ep) => ep.status === statusFilter)
+    : allEpisodes;
   const episodeIds = episodes.map((e) => e.id);
 
   // Contadores rápidos de escenas y última versión de guion por episodio
@@ -107,7 +119,7 @@ export default async function ProjectEpisodesPage({
   }
 
   const suggestedNumber =
-    episodes.reduce((max, ep) => Math.max(max, ep.number), 0) + 1;
+    allEpisodes.reduce((max, ep) => Math.max(max, ep.number), 0) + 1;
   const totalTargetSec = episodes.reduce(
     (sum, ep) => sum + (ep.target_duration_sec ?? 0),
     0,
@@ -127,7 +139,7 @@ export default async function ProjectEpisodesPage({
           <ChevronRight className="h-3.5 w-3.5" />
           <span className="text-foreground">{project.title}</span>
           <ChevronRight className="h-3.5 w-3.5" />
-          <span className="text-[#C84B14]">Episodios</span>
+          <span className="text-[#B84312]">Episodios</span>
         </div>
 
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -160,11 +172,9 @@ export default async function ProjectEpisodesPage({
         <div className="flex items-start gap-3 rounded-lg border border-[#FF6B2B]/35 bg-[#FF6B2B]/10 p-4 text-sm text-[#9A3412]">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
-            Tu rol actual es <code className="font-mono">{role}</code>. Para
-            crear episodios o modificar su estado se requiere{" "}
-            <code className="font-mono">PRODUCER_ADMIN</code>,{" "}
-            <code className="font-mono">CREATIVE_DIRECTOR</code> o{" "}
-            <code className="font-mono">WRITER</code>.
+            Tu rol actual es {ROLE_LABELS[role]}. Para crear episodios o
+            modificar su estado se requiere {ROLE_LABELS.PRODUCER_ADMIN},{" "}
+            {ROLE_LABELS.CREATIVE_DIRECTOR} o {ROLE_LABELS.WRITER}.
           </div>
         </div>
       )}
@@ -206,8 +216,8 @@ export default async function ProjectEpisodesPage({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="font-mono text-xs leading-relaxed text-muted-foreground">
-              DRAFT → IN_PREP → IN_PRODUCTION → IN_REVIEW → APPROVED → EXPORTED
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {episodeStatuses.map((status) => EPISODE_STATUS_LABELS[status]).join(" → ")}
             </p>
           </CardContent>
         </Card>
@@ -217,8 +227,28 @@ export default async function ProjectEpisodesPage({
       <Card>
         <CardHeader>
           <CardTitle className="text-base">
-            Listado de Episodios ({episodes.length})
+            Listado de episodios ({episodes.length}
+            {statusFilter ? ` de ${allEpisodes.length}` : ""})
           </CardTitle>
+          <nav aria-label="Filtrar por estado" className="flex flex-wrap gap-2 pt-2 text-xs">
+            <Link
+              href={`/dashboard/projects/${project.id}/episodes`}
+              aria-current={statusFilter ? undefined : "page"}
+              className={`rounded-full border px-3 py-1 ${statusFilter ? "border-border bg-white" : "border-[#132238] bg-[#132238] text-white"}`}
+            >
+              Todos
+            </Link>
+            {episodeStatuses.map((status) => (
+              <Link
+                key={status}
+                href={`/dashboard/projects/${project.id}/episodes?status=${status}`}
+                aria-current={statusFilter === status ? "page" : undefined}
+                className={`rounded-full border px-3 py-1 ${statusFilter === status ? "border-[#132238] bg-[#132238] text-white" : "border-border bg-white"}`}
+              >
+                {EPISODE_STATUS_LABELS[status]}
+              </Link>
+            ))}
+          </nav>
           <CardDescription>
             Abre un episodio para editar su guion versionado, desglosar escenas
             y vincular versiones aprobadas de activos.
@@ -258,7 +288,7 @@ export default async function ProjectEpisodesPage({
                         </Badge>
                         <Link
                           href={`/dashboard/projects/${project.id}/episodes/${ep.id}`}
-                          className="text-base font-semibold text-foreground hover:text-[#FF6B2B] transition-colors"
+                          className="text-base font-semibold text-foreground hover:text-[#B84312] transition-colors"
                         >
                           {ep.title}
                         </Link>

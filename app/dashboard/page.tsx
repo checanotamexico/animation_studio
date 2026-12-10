@@ -63,7 +63,7 @@ export default async function DashboardOverviewPage() {
                 {context.activeWorkspace.name}
               </h1>
               <p className="mt-1 text-sm text-[#F7F4EE]/78">
-                Métricas en tiempo real del piloto (FR-024 / AC-10): costos IA,
+                Métricas en tiempo real del piloto: costos IA,
                 tiempos de ejecución, calidad en primera revisión, reutilización
                 de activos y entregas master verificadas.
               </p>
@@ -146,7 +146,7 @@ export default async function DashboardOverviewPage() {
       <div className="space-y-2.5">
         <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#2D3748]">
           <span className="inline-block h-3 w-1 rounded-full bg-[#FF6B2B]" />
-          Economía, Tiempos y Entregas (FR-019 / AC-10)
+          Economía, Tiempos y Entregas
         </p>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card>
@@ -154,10 +154,10 @@ export default async function DashboardOverviewPage() {
               <CardTitle className="text-xs font-semibold text-[#2D3748]">
                 Costo Total IA Acumulado
               </CardTitle>
-              <Coins className="h-4 w-4 text-[#FF6B2B]" />
+              <Coins className="h-4 w-4 text-[#B84312]" />
             </CardHeader>
             <CardContent>
-              <p className="font-mono text-2xl font-bold text-[#D9561E]">
+              <p className="font-mono text-2xl font-bold text-[#B84312]">
                 ${metrics.totalCostUsd.toFixed(4)}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -211,10 +211,10 @@ export default async function DashboardOverviewPage() {
               <CardTitle className="text-xs font-semibold text-[#2D3748]">
                 Episodios Exportados
               </CardTitle>
-              <Send className="h-4 w-4 text-[#1E9E6A]" />
+              <Send className="h-4 w-4 text-[#126B47]" />
             </CardHeader>
             <CardContent>
-              <p className="font-mono text-2xl font-bold text-[#1E9E6A]">
+              <p className="font-mono text-2xl font-bold text-[#126B47]">
                 {metrics.exportedEpisodes} / {metrics.totalEpisodes}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -238,7 +238,7 @@ export default async function DashboardOverviewPage() {
               <CardTitle className="text-xs font-semibold text-[#2D3748]">
                 Aprobación en 1ª Revisión
               </CardTitle>
-              <ShieldCheck className="h-4 w-4 text-[#1E9E6A]" />
+              <ShieldCheck className="h-4 w-4 text-[#126B47]" />
             </CardHeader>
             <CardContent>
               <p className="font-mono text-2xl font-bold text-[#132238]">
@@ -258,7 +258,7 @@ export default async function DashboardOverviewPage() {
               <CardTitle className="text-xs font-semibold text-[#2D3748]">
                 Iteraciones Prom. / Escena
               </CardTitle>
-              <Repeat2 className="h-4 w-4 text-[#FF6B2B]" />
+              <Repeat2 className="h-4 w-4 text-[#B84312]" />
             </CardHeader>
             <CardContent>
               <p className="font-mono text-2xl font-bold text-[#132238]">
@@ -306,7 +306,7 @@ export default async function DashboardOverviewPage() {
                 className={`h-4 w-4 ${
                   metrics.openCriticalDefects > 0
                     ? "text-red-600"
-                    : "text-[#1E9E6A]"
+                    : "text-[#126B47]"
                 }`}
               />
             </CardHeader>
@@ -315,7 +315,7 @@ export default async function DashboardOverviewPage() {
                 className={`font-mono text-2xl font-bold ${
                   metrics.openCriticalDefects > 0
                     ? "text-red-700"
-                    : "text-[#1E9E6A]"
+                    : "text-[#126B47]"
                 }`}
               >
                 {metrics.openCriticalDefects}
@@ -334,12 +334,12 @@ export default async function DashboardOverviewPage() {
         <CardHeader className="flex flex-row items-center justify-between gap-2">
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
-              <Cpu className="h-4 w-4 text-[#FF6B2B]" />
+              <Cpu className="h-4 w-4 text-[#B84312]" />
               Desglose por Proveedor y Modelo IA
             </CardTitle>
             <CardDescription>
               Comparativa de ejecuciones, tasa de éxito/fallo, latencia media y
-              costo acumulado por adaptador (FR-015 / FR-019).
+              costo acumulado por adaptador.
             </CardDescription>
           </div>
           <Button asChild variant="outline" size="sm">
@@ -406,7 +406,7 @@ export default async function DashboardOverviewPage() {
                           ? `${row.avgLatencySec.toFixed(1)}s`
                           : "—"}
                       </td>
-                      <td className="py-3 font-mono text-xs font-bold text-[#D9561E]">
+                      <td className="py-3 font-mono text-xs font-bold text-[#B84312]">
                         ${row.totalCostUsd.toFixed(4)}
                       </td>
                     </tr>
@@ -424,11 +424,11 @@ export default async function DashboardOverviewPage() {
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
-                <Send className="h-4 w-4 text-[#1E9E6A]" />
+                <Send className="h-4 w-4 text-[#126B47]" />
                 Episodios Listos / Exportados
               </CardTitle>
               <CardDescription>
-                Episodios que aprobaron las 4 Puertas de Calidad (FR-022).
+                Episodios que aprobaron las 4 Puertas de Calidad.
               </CardDescription>
             </div>
             <Button asChild variant="outline" size="sm">
@@ -487,17 +487,14 @@ export default async function DashboardOverviewPage() {
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
-                <Activity className="h-4 w-4 text-[#FF6B2B]" />
+                <Activity className="h-4 w-4 text-[#B84312]" />
                 Bitácora de Auditoría Inmutable
               </CardTitle>
               <CardDescription>
-                Últimos eventos trazables en{" "}
-                <code className="font-mono">audit_logs</code> (Fases 1–5).
+                Últimos eventos registrados en el workspace.
               </CardDescription>
             </div>
-            <Badge variant="success" className="font-mono">
-              RLS: ACTIVE
-            </Badge>
+            <Badge variant="success">Acceso protegido</Badge>
           </CardHeader>
           <CardContent>
             {metrics.recentAuditLogs.length === 0 ? (

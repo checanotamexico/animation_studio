@@ -79,6 +79,15 @@ export const SCENE_STATUS_ORDER: SceneStatus[] = [
   "APPROVED",
 ];
 
+export const SCENE_STATUS_LABELS: Record<SceneStatus, string> = {
+  DRAFT: "Borrador",
+  READY_TO_GENERATE: "Lista para generar",
+  GENERATING: "Generando",
+  IN_REVIEW: "En revisión",
+  CHANGES_REQUESTED: "Con cambios solicitados",
+  APPROVED: "Aprobada",
+};
+
 export const ASSET_TYPE_LABELS: Record<AssetType, string> = {
   CHARACTER: "Personaje",
   SET: "Escenario / Set",

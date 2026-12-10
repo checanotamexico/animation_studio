@@ -26,7 +26,7 @@ export default async function WorkspaceReviewInboxPage() {
     <div className="space-y-8">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <p className="text-xs font-mono uppercase tracking-wider text-[#C84B14]">
+          <p className="text-xs font-mono uppercase tracking-wider text-[#B84312]">
             Centro de Revisión y QA · Fase 4
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight">
@@ -34,7 +34,7 @@ export default async function WorkspaceReviewInboxPage() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Revisa salidas generadas, aprueba escenas, gestiona defectos
-            críticos y valida las puertas de calidad (FR-020 a FR-022).
+            críticos y valida las puertas de calidad.
           </p>
         </div>
 

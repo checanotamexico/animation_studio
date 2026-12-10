@@ -45,7 +45,7 @@ export default async function ProjectExportCenterPage({
           <ChevronRight className="h-3.5 w-3.5" />
           <span className="text-foreground">{project.title}</span>
           <ChevronRight className="h-3.5 w-3.5" />
-          <span className="text-[#C84B14]">Exportación</span>
+          <span className="text-[#B84312]">Exportación</span>
         </div>
 
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -55,7 +55,7 @@ export default async function ProjectExportCenterPage({
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Ensambla episodios aprobados, valida cumplimiento de derechos y
-              descarga paquetes de trazabilidad completos (AC-09).
+              descarga paquetes de trazabilidad completos.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

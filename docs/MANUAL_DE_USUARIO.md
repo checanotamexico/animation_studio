@@ -57,6 +57,10 @@ En la barra lateral izquierda siempre tendrás acceso a:
   - **Producción** (`/dashboard/production` o `/dashboard/projects/[projectId]/production`)
   - **Revisión** (`/dashboard/review` o `/dashboard/projects/[projectId]/review`)
   - **Exportación** (`/dashboard/export` o `/dashboard/projects/[projectId]/export`)
+- **Seguimiento:**
+  - **Reporte del piloto** (`/dashboard/pilot`) — métricas Go / Revisar / No-Go por episodio y por escena.
+  - **Auditoría** (`/dashboard/admin/audit`, solo Producer Admin y Creative Director) — quién hizo qué y cuándo, con filtros y CSV.
+- **Buscador** (cabecera) — busca proyectos, episodios, escenas y activos del workspace (`/dashboard/search`).
 
 ---
 
@@ -384,6 +388,42 @@ El **Centro de Control Operativo** calcula en tiempo real desde PostgreSQL las m
 | **Calidad y Retrabajo** | **Defectos CRITICAL Abiertos** | Conteo global de registros `reviews` con `severity = 'CRITICAL'` e `is_resolved = false`. Debe estar en `0` antes de entregas. |
 | **Proveedores IA** | **Desglose por Proveedor y Modelo** | Tabla comparativa con tareas totales, OK / ERR, % de éxito, latencia promedio y costo USD por cada par `(provider, model)`. |
 | **Gobierno** | **Bitácora de Auditoría Inmutable** | Últimos 10 eventos trazados en `audit_logs` en tiempo real con entidad, acción y marca de tiempo. |
+
+### Paso 10: Reporte del piloto y decisión Go / No-Go
+
+**Ruta:** `/dashboard/pilot` (**Seguimiento → Reporte del piloto**)
+
+El reporte evalúa cada episodio con las métricas acordadas para el piloto (episodios de 90 s):
+
+| Métrica | Qué mide | Go | Revisar | No-Go |
+| :--- | :--- | :--- | :--- | :--- |
+| M1 | Costo de IA por episodio | ≤ $14 | ≤ $21 | > $21 |
+| M2 | Horas-persona (captura manual) | ≤ 16 | ≤ 32 | > 32 |
+| M3 | Días hábiles del brief al master aprobado | ≤ 5 | ≤ 10 | > 10 |
+| M4 | Intentos por toma aprobada | ≤ 2 | ≤ 3 | > 3 |
+| M5 | Escenas aprobadas a la primera | ≥ 50 % | ≥ 30 % | < 30 % |
+| M6 | Tareas de IA fallidas | ≤ 10 % | ≤ 25 % | > 25 % |
+| M7 | Defectos críticos abiertos | 0 | — | > 0 (bloquea) |
+| M8 | Activos y tomas con procedencia | 100 % | — | < 100 % (bloquea) |
+| M9 | Calificación del panel, 1 a 5 (captura manual) | ≥ 4.0 | ≥ 3.0 | < 3.0 |
+
+- **Captura manual:** elige un episodio en la tabla y, en **Datos manuales**, registra horas-persona (M2) y la calificación del panel (M9). Solo Producer Admin y Creative Director pueden hacerlo; cada cambio queda en la auditoría.
+- **Decisión:** se calcula sobre el promedio de los episodios con master aprobado (se necesitan 3).
+  - **No-Go:** algún episodio incumple M7 o M8, el costo promedio (M1) está en No-Go, o hay 2 o más métricas en No-Go.
+  - **Go:** M7 y M8 se cumplen en todos los episodios, al menos 6 de las 7 métricas restantes están en Go y M1 está en Go o Revisar.
+  - **Revisar:** cualquier otro caso.
+- **Control de video nuevo:** la tabla marca en rojo los episodios con más de 45 s de video generado.
+- **CSV:** los botones **CSV por episodio** y **CSV por escena** descargan los datos para hojas de cálculo.
+
+### Paso 11: Auditoría, búsqueda y datos del workspace
+
+- **Auditoría** (`/dashboard/admin/audit`): filtra por acción, entidad, usuario y fechas. **Descargar CSV** exporta hasta 5000 eventos con los mismos filtros.
+- **Búsqueda:** escribe al menos 2 caracteres en el buscador de la cabecera. Reconoce variantes en español (p. ej. "conductores" encuentra "conductor") y solo muestra lo que tu rol puede ver.
+- **Filtros por estado:** en **Proyectos** y en la lista de **Episodios** de cada proyecto, usa las pastillas de estado para acotar la lista.
+- **Exportar datos del workspace** (**Administración → Miembros**, solo Producer Admin): descarga un JSON con proyectos, episodios, escenas, activos, tareas de IA, revisiones, exportaciones, auditoría y la lista de archivos guardados.
+- **Anonimizar una cuenta:** suspende primero a la persona y pulsa **Anonimizar**. Su nombre pasa a "Usuario eliminado"; el historial se conserva. No se puede deshacer.
+
+La operación técnica (respaldos, retención automática, rotación de secretos) está en [OPERACION.md](./OPERACION.md).
 
 ---
 

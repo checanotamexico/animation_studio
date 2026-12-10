@@ -79,18 +79,18 @@ export default async function ProjectTeamPage({
         <ChevronRight className="h-3.5 w-3.5" />
         <span className="text-foreground">{project.title}</span>
         <ChevronRight className="h-3.5 w-3.5" />
-        <span className="text-[#C84B14]">Equipo</span>
+        <span className="text-[#B84312]">Equipo</span>
       </div>
 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Users className="h-4 w-4 text-[#C84B14]" />
+            <Users className="h-4 w-4 text-[#B84312]" />
             Equipo de {project.title}
           </CardTitle>
           <CardDescription>
             Personas del workspace asignadas a este proyecto y su
-            responsabilidad. Lo administran PRODUCER_ADMIN y CREATIVE_DIRECTOR.
+            responsabilidad. Lo administran Producer Admin y Creative Director.
           </CardDescription>
         </CardHeader>
         <CardContent>

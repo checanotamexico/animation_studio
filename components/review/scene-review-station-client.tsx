@@ -255,8 +255,8 @@ export function SceneReviewStationClient({
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <Sparkles className="h-4 w-4 text-[#FF6B2B]" />
-                Visor de Salidas Generadas (AC-06)
+                <Sparkles className="h-4 w-4 text-[#B84312]" />
+                Visor de Salidas Generadas
               </CardTitle>
               <CardDescription>
                 Selecciona una salida generada para inspeccionarla y fijarla
@@ -436,7 +436,7 @@ export function SceneReviewStationClient({
               </div>
 
               <div className="space-y-2">
-                <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-[#C84B14]">
+                <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-[#B84312]">
                   <Link2 className="h-3.5 w-3.5" />
                   Activos Fijados ({data.linkedAssets.length})
                 </p>
@@ -481,7 +481,7 @@ export function SceneReviewStationClient({
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base">
-                Decisión y Observaciones QA (FR-020 / FR-021)
+                Decisión y Observaciones QA
               </CardTitle>
               <CardDescription className="text-xs">
                 {selectedOutput ? (
@@ -595,7 +595,7 @@ export function SceneReviewStationClient({
                           MINOR — Ajuste menor recomendado
                         </SelectItem>
                         <SelectItem value="CRITICAL">
-                          CRITICAL — Defecto bloqueante (FR-022)
+                          CRITICAL — Defecto bloqueante
                         </SelectItem>
                       </SelectContent>
                     </Select>
@@ -662,7 +662,7 @@ export function SceneReviewStationClient({
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
-                <History className="h-4 w-4 text-[#FF6B2B]" />
+                <History className="h-4 w-4 text-[#B84312]" />
                 Historial de Revisiones ({data.reviews.length})
               </CardTitle>
               <CardDescription className="text-xs">
@@ -733,7 +733,7 @@ export function SceneReviewStationClient({
                               Revisor: {data.reviewerNames[rev.reviewer_id] ?? "Usuario"}
                             </span>
                             {rev.generation_task_id && (
-                              <span className="rounded bg-muted px-1.5 py-0.5 text-[#C84B14]">
+                              <span className="rounded bg-muted px-1.5 py-0.5 text-[#B84312]">
                                 Salida: {rev.generation_task_id.slice(0, 8)}…
                               </span>
                             )}

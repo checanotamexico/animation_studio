@@ -74,10 +74,10 @@ export function NotificationBell({ userId, initial, initialUnread }: {
         className="flex cursor-pointer list-none items-center gap-2 rounded-lg border border-border bg-white px-3 py-1.5 text-sm font-medium text-[#132238] shadow-2xs transition-colors hover:bg-[#EFECE4]"
         aria-label={unread + " notificaciones sin leer"}
       >
-        <Bell className="size-4 text-[#FF6B2B]" aria-hidden />
+        <Bell className="size-4 text-[#B84312]" aria-hidden />
         <span>Avisos</span>
         {unread > 0 && (
-          <span className="rounded-full bg-[#FF6B2B] px-2 py-0.5 font-mono text-xs font-bold text-white">
+          <span className="rounded-full bg-[#B84312] px-2 py-0.5 font-mono text-xs font-bold text-white">
             {unread}
           </span>
         )}

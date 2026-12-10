@@ -95,12 +95,12 @@ export function UploadAssetDialog({
 
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Subir Nuevo Activo a studio-assets (FR-010)</DialogTitle>
+          <DialogTitle>Subir Nuevo Activo a studio-assets</DialogTitle>
           <DialogDescription>
             El archivo se almacenará en el bucket privado{" "}
             <code className="font-mono text-foreground">studio-assets</code>{" "}
             como versión <code className="font-mono">v1 (DRAFT)</code> con
-            metadatos obligatorios de procedencia y licencia (FR-013).
+            metadatos obligatorios de procedencia y licencia.
           </DialogDescription>
         </DialogHeader>
 
@@ -198,9 +198,9 @@ export function UploadAssetDialog({
           {/* Provenance & License (FR-013) */}
           <div className="space-y-3 rounded-lg border border-border bg-background/50 p-4">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-[#1E9E6A]" />
+              <ShieldCheck className="h-4 w-4 text-[#126B47]" />
               <p className="text-xs font-semibold uppercase tracking-wider text-[#126B47]">
-                Procedencia, Licencia y Consentimiento (FR-013 · Obligatorio)
+                Procedencia, Licencia y Consentimiento (Obligatorio)
               </p>
             </div>
 

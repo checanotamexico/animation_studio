@@ -300,7 +300,7 @@ export function ProductionMonitorClient({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold text-[#1E9E6A]">
+            <p className="text-2xl font-bold text-[#126B47]">
               {completedCount}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -312,7 +312,7 @@ export function ProductionMonitorClient({
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Fallidas (Resiliencia FR-017)
+              Fallidas
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -326,9 +326,9 @@ export function ProductionMonitorClient({
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Costo Acumulado (FR-019)
+              Costo Acumulado
             </CardTitle>
-            <Coins className="h-4 w-4 text-[#FF6B2B]" />
+            <Coins className="h-4 w-4 text-[#B84312]" />
           </CardHeader>
           <CardContent>
             <p className="font-mono text-2xl font-bold">
@@ -370,7 +370,7 @@ export function ProductionMonitorClient({
             }`}
           >
             <FileCode2 className="h-4 w-4" />
-            Plantillas de Prompts (FR-014)
+            Plantillas de Prompts
             <Badge variant="outline" className="font-mono text-[10px]">
               {templates.length}
             </Badge>
@@ -539,7 +539,7 @@ export function ProductionMonitorClient({
                             {item.projectId && item.episodeId && item.sceneOrder ? (
                               <Link
                                 href={`/dashboard/projects/${item.projectId}/episodes/${item.episodeId}`}
-                                className="hover:text-[#FF6B2B] transition-colors"
+                                className="hover:text-[#B84312] transition-colors"
                               >
                                 {item.projectTitle} · EP #{item.episodeNumber} ·
                                 Escena #{item.sceneOrder}
@@ -627,7 +627,7 @@ export function ProductionMonitorClient({
                                 <Link
                                   href={`/dashboard/projects/${item.projectId}/assets/${item.outputAssetGroupId}`}
                                 >
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-[#1E9E6A]" />
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-[#126B47]" />
                                   Ver en Biblioteca
                                 </Link>
                               </Button>
@@ -760,7 +760,7 @@ export function ProductionMonitorClient({
             <DialogDescription>
               Se creará un <strong>nuevo registro</strong> vinculado por{" "}
               <code className="font-mono">parent_task_id</code>, conservando
-              intacto el intento fallido anterior (FR-017 / AC-07). Puedes
+              intacto el intento fallido anterior. Puedes
               corregir el prompt (por ejemplo, quitar{" "}
               <code className="font-mono">[SIMULATE_ERROR]</code>) antes de
               lanzarlo.
