@@ -85,7 +85,15 @@ Para probar la administración de miembros, entra como `productor@studio.test` y
 
 - Las tareas de generación entran a una cola durable (pgmq) en la misma transacción que crea la tarea. El worker reclama intentos con un identificador de ejecución, envía *heartbeat* y un *reaper* recupera los intentos que lo pierden.
 - Antes de encolar se valida: plan de escenas aprobado y vigente (editar una escena lo invalida), activos aprobados y vinculados, voz configurada y presupuesto disponible. Producción define presupuestos en USD por proyecto y episodio.
-- El cron de Vercel ejecuta `GET /api/tasks/process` cada minuto. El endpoint acepta `CRON_SECRET` (lo envía Vercel Cron) o `INTERNAL_WORKER_TOKEN` (disparo inmediato y pruebas); configura ambos y `SUPABASE_SERVICE_ROLE_KEY` solo en el servidor. Verifica que el plan de Vercel permita una ejecución por minuto.
+- **El disparo cada minuto lo hace Supabase Cron** (`pg_cron` + `pg_net`), porque el plan Hobby de Vercel solo permite crons diarios. La migración `20261210000200_s3_supabase_cron_worker.sql` programa el job `studio-generation-worker`. Este solo llama a `/api/tasks/process` cuando hay tareas en cola o en curso, o correos de revisión pendientes. Después de `db push`, guarda la URL y el token en Vault desde el SQL Editor de Supabase (nunca en el repositorio):
+
+  ```sql
+  select vault.create_secret('https://<tu-app>.vercel.app/api/tasks/process', 'studio_worker_url');
+  select vault.create_secret('<mismo valor que INTERNAL_WORKER_TOKEN>', 'studio_worker_token');
+  ```
+
+  Revisa las ejecuciones en **Integrations → Cron** o con `select * from net._http_response order by created desc limit 10;`.
+- `vercel.json` conserva un cron **diario** de respaldo, compatible con Hobby. El endpoint acepta `CRON_SECRET` (Vercel Cron) o `INTERNAL_WORKER_TOKEN` (Supabase Cron, disparo inmediato y pruebas). Configura ambos y `SUPABASE_SERVICE_ROLE_KEY` solo en el servidor.
 - `GENERATION_IMMEDIATE_WORKER=true` dispara el worker justo después de encolar; la cola y el cron siguen siendo responsables de la recuperación.
 - `SENTRY_DSN` activa trazas, errores y alertas (`generation.alert.stalled`, `generation.alert.failure_rate`, `generation.alert.budget`).
 - Correo de revisión opcional: `RESEND_API_KEY`, `REVIEW_EMAIL_FROM` (remitente verificado) y `REVIEW_EMAIL_APP_URL` (origen HTTPS). Cada usuario lo activa desde **Avisos**.
