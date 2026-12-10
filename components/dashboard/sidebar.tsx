@@ -285,7 +285,7 @@ export function DashboardSidebar({
         </div>
 
         <div className="space-y-1">
-          <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#F7F4EE]/85">
             Seguimiento
           </p>
           <Link href="/dashboard/pilot" className={navLinkClass(isPilotActive)}>
@@ -302,7 +302,7 @@ export function DashboardSidebar({
 
         {canManageMembers(role) && (
           <div className="space-y-1">
-            <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#F7F4EE]/85">
               Administración
             </p>
             <Link
