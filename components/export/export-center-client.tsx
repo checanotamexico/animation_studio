@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Clock,
@@ -56,6 +57,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { formatBytes } from "@/lib/domain/media";
 import { formatDuration, parseLicenseInfo } from "@/lib/domain/metadata";
 import {
   EXPORT_DESTINATION_LABELS,
@@ -90,13 +92,48 @@ const EXPORT_STATUS_LABELS: Record<ExportStatus, string> = {
   FAILED: "Fallida",
 };
 
+interface ValidationArtifactView {
+  key: string;
+  label: string;
+  size_bytes: number;
+  sha256: string | null;
+  exists: boolean;
+  valid: boolean;
+  error: string | null;
+}
+
 interface ValidationView {
+  schema_version?: string;
   passed?: boolean;
+  status?: "PASSED" | "PASSED_WITH_WARNINGS" | "FAILED";
   checked_at?: string;
+  contract_version?: string;
+  correlation_id?: string;
+  summary?: {
+    total: number;
+    passed: number;
+    warnings: number;
+    errors: number;
+    blocking_errors: number;
+  };
   master?: { checks: ValidationCheck[] };
   vertical?: { checks: ValidationCheck[] };
+  subtitles?: { checks: ValidationCheck[] };
   deliverables?: ValidationCheck[];
+  sync?: ValidationCheck[];
+  integrity?: ValidationCheck[];
   checklist?: { checks: ValidationCheck[] };
+  artifacts?: ValidationArtifactView[];
+  warnings?: string[];
+  observability?: {
+    ffmpeg_version?: string | null;
+    ffprobe_version?: string | null;
+    preset_id?: string;
+    contract_version?: string;
+    correlation_id?: string;
+    duration_ms?: number;
+  };
+  editorial_scope_note?: string;
 }
 
 function readValidation(value: Json): ValidationView {
@@ -108,19 +145,45 @@ function CheckList({ title, checks }: { title: string; checks: ValidationCheck[]
   return (
     <div className="space-y-1">
       <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</p>
-      <ul className="space-y-0.5">
-        {checks.map((c) => (
-          <li key={c.id} className="flex items-start gap-1.5 text-[11px]">
-            {c.passed ? (
-              <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-emerald-400" />
-            ) : (
-              <XCircle className="mt-0.5 h-3 w-3 shrink-0 text-red-400" />
-            )}
-            <span className={c.passed ? "text-muted-foreground" : "text-red-800"}>
-              {c.label} — <span className="font-mono">{c.detail}</span>
-            </span>
-          </li>
-        ))}
+      <ul className="space-y-1">
+        {checks.map((c) => {
+          const isWarning = !c.passed && c.blocking === false;
+          return (
+            <li key={c.id} className="flex items-start gap-1.5 text-[11px]">
+              {c.passed ? (
+                <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-emerald-500" />
+              ) : isWarning ? (
+                <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-amber-700" />
+              ) : (
+                <XCircle className="mt-0.5 h-3 w-3 shrink-0 text-red-600" />
+              )}
+              <div className="min-w-0">
+                <span
+                  className={
+                    c.passed
+                      ? "text-muted-foreground"
+                      : isWarning
+                        ? "text-amber-800"
+                        : "text-red-800"
+                  }
+                >
+                  {c.label}
+                  {isWarning ? " (advertencia)" : ""} — <span className="font-mono">{c.detail}</span>
+                </span>
+                {!c.passed && (c.expected || c.observed) && (
+                  <p className="font-mono text-[10px] text-muted-foreground">
+                    {c.expected ? `Esperado: ${c.expected}` : ""}
+                    {c.expected && c.observed ? " · " : ""}
+                    {c.observed ? `Observado: ${c.observed}` : ""}
+                  </p>
+                )}
+                {!c.passed && c.remediation && (
+                  <p className="text-[10px] text-muted-foreground">{c.remediation}</p>
+                )}
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -936,11 +999,32 @@ export function ExportCenterClient({
                         )}
                         {row.status === "VALIDATING" && (
                           <p className="text-[11px] text-[#126B47]">
-                            Validación automática superada{validation.checked_at
+                            Validación automática superada
+                            {validation.summary && validation.summary.warnings > 0
+                              ? ` con ${validation.summary.warnings} advertencia(s) no bloqueante(s)`
+                              : ""}
+                            {validation.checked_at
                               ? ` (${new Date(validation.checked_at).toLocaleTimeString("es-MX", { timeStyle: "short" })})`
                               : ""}
                             . Revisa la vista previa antes de aprobar.
                           </p>
+                        )}
+                        {validation.summary && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            <Badge variant="outline" className="font-mono text-[10px]">
+                              Checks: {validation.summary.passed}/{validation.summary.total}
+                            </Badge>
+                            {validation.summary.warnings > 0 && (
+                              <Badge variant="warning" className="font-mono text-[10px]">
+                                {validation.summary.warnings} advertencia(s)
+                              </Badge>
+                            )}
+                            {validation.summary.blocking_errors > 0 && (
+                              <Badge variant="destructive" className="font-mono text-[10px]">
+                                {validation.summary.blocking_errors} error(es) bloqueante(s)
+                              </Badge>
+                            )}
+                          </div>
                         )}
                       </div>
                     </div>
@@ -986,7 +1070,13 @@ export function ExportCenterClient({
                             <Button key={key} asChild size="sm" variant={key === "master" ? "secondary" : "outline"}>
                               <a href={`/api/exports/${row.id}/download?file=${key}`} title={EXPORT_FILE_LABELS[key]}>
                                 <Download className="h-3.5 w-3.5" />
-                                {key === "master" ? "Master" : key === "vertical" ? "Vertical" : key === "bundle" ? "Paquete" : key.toUpperCase()}
+                                {key === "master"
+                                  ? "Master"
+                                  : key === "vertical"
+                                    ? "Vertical"
+                                    : key === "bundle"
+                                      ? "Paquete"
+                                      : key.toUpperCase()}
                               </a>
                             </Button>
                           ))}
@@ -1038,20 +1128,113 @@ export function ExportCenterClient({
                 ?.checklist?.checks ?? []);
             return (
               <div className="space-y-4">
+                {(v.summary || v.observability) && (
+                  <div className="rounded-lg border border-border bg-background/60 p-3 text-xs space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge
+                          variant={
+                            v.status === "FAILED" || v.passed === false
+                              ? "destructive"
+                              : v.status === "PASSED_WITH_WARNINGS"
+                                ? "warning"
+                                : "success"
+                          }
+                          className="text-[10px]"
+                        >
+                          {v.status ?? (v.passed ? "PASSED" : "FAILED")}
+                        </Badge>
+                        {v.contract_version && (
+                          <Badge variant="outline" className="font-mono text-[10px]">
+                            Contrato v{v.contract_version}
+                          </Badge>
+                        )}
+                        {v.summary && (
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            {v.summary.passed}/{v.summary.total} aprobados · {v.summary.warnings} advertencia(s) · {v.summary.blocking_errors} bloqueante(s)
+                          </span>
+                        )}
+                      </div>
+                      {v.observability?.duration_ms !== undefined && (
+                        <span className="font-mono text-[10px] text-muted-foreground">
+                          {v.observability.duration_ms} ms
+                        </span>
+                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          const blob = new Blob(
+                            [JSON.stringify(inspectExport.exportRow.validation, null, 2)],
+                            { type: "application/json" },
+                          );
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement("a");
+                          a.href = url;
+                          a.download = `validacion-v${inspectExport.exportRow.version_number}.json`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Descargar informe JSON
+                      </Button>
+                    </div>
+                    {v.observability && (
+                      <p className="font-mono text-[10px] text-muted-foreground">
+                        ID: {v.observability.correlation_id ?? inspectExport.exportRow.id}
+                        {v.observability.ffmpeg_version ? ` · FFmpeg ${v.observability.ffmpeg_version}` : ""}
+                        {v.observability.ffprobe_version ? ` · ffprobe ${v.observability.ffprobe_version}` : ""}
+                      </p>
+                    )}
+                    {v.editorial_scope_note && (
+                      <p className="text-[11px] text-muted-foreground">{v.editorial_scope_note}</p>
+                    )}
+                  </div>
+                )}
+
                 <div className="grid gap-4 sm:grid-cols-2">
                   <CheckList title="Master 16:9" checks={v.master?.checks ?? []} />
                   <CheckList title="Vertical 9:16" checks={v.vertical?.checks ?? []} />
-                  <CheckList title="Entregables" checks={v.deliverables ?? []} />
+                  <CheckList title="Subtítulos (SRT / WebVTT)" checks={v.subtitles?.checks ?? []} />
+                  <CheckList title="Sincronización y duración" checks={v.sync ?? []} />
+                  <CheckList title="Entregables auxiliares" checks={v.deliverables ?? []} />
+                  <CheckList title="Integridad y checksums" checks={v.integrity ?? []} />
                   <CheckList title="Lista de verificación" checks={checklist} />
                 </div>
+
+                {v.artifacts && v.artifacts.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Manifiesto de integridad de artefactos
+                    </p>
+                    <div className="divide-y divide-border rounded-lg border border-border text-[11px]">
+                      {v.artifacts.map((art) => (
+                        <div key={art.key} className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
+                          <span className="font-medium text-foreground">
+                            {art.label}
+                          </span>
+                          <span className="font-mono text-[10px] text-muted-foreground">
+                            {art.exists ? formatBytes(art.size_bytes) : "ausente"}
+                            {art.sha256 ? ` · SHA-256 ${art.sha256.slice(0, 12)}…` : ""}
+                            {!art.valid && art.error ? ` · ${art.error}` : ""}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {inspectExport.exportRow.checksum_sha256 && (
                   <p className="break-all font-mono text-[11px] text-muted-foreground">
-                    SHA-256: {inspectExport.exportRow.checksum_sha256}
+                    SHA-256 Master: {inspectExport.exportRow.checksum_sha256}
                   </p>
                 )}
                 <pre className="max-h-[360px] overflow-auto rounded-lg border border-border bg-background p-4 font-mono text-[11px] leading-relaxed text-[#B84312]">
                   {JSON.stringify(
                     {
+                      validation: inspectExport.exportRow.validation,
                       technical_metadata: inspectExport.exportRow.technical_metadata,
                       metadata: inspectExport.exportRow.metadata,
                     },
