@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  SUPABASE_CLI_VERSION: 3.5.0
+  NODE_VERSION: 22
+
+jobs:
+  static:
+    name: Tipos, lint y pruebas unitarias
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Instalar FFmpeg (prueba de integración del master)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:unit
+
+  database:
+    name: Migraciones en limpio y pruebas pgTAP
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - name: Iniciar Postgres local
+        run: supabase db start
+      - name: Aplicar migraciones y seed en limpio
+        run: supabase db reset
+      - name: Pruebas pgTAP (RLS, triggers, puertas de calidad)
+        run: supabase test db
+
+  e2e:
+    name: E2E (Playwright + Supabase local)
+    runs-on: ubuntu-latest
+    needs: [static, database]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - name: Iniciar Supabase local (sin servicios no usados)
+        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,realtime
+      - name: Exportar credenciales locales
+        run: |
+          supabase status -o json > /tmp/supabase-status.json
+          echo "NEXT_PUBLIC_SUPABASE_URL=$(jq -r '.API_URL' /tmp/supabase-status.json)" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$(jq -r '.ANON_KEY // .PUBLISHABLE_KEY' /tmp/supabase-status.json)" >> "$GITHUB_ENV"
+          # Solo el stack local efímero de CI: la clave service role y el token del
+          # worker no existen fuera de este job.
+          SERVICE_KEY="$(jq -r '.SERVICE_ROLE_KEY // .SECRET_KEY' /tmp/supabase-status.json)"
+          WORKER_TOKEN="$(openssl rand -hex 24)"
+          echo "::add-mask::$SERVICE_KEY"
+          echo "::add-mask::$WORKER_TOKEN"
+          echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_KEY" >> "$GITHUB_ENV"
+          echo "INTERNAL_WORKER_TOKEN=$WORKER_TOKEN" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Playwright
+        run: npm run test:e2e -- --trace off
+        env:
+          E2E_SUPABASE: "1"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

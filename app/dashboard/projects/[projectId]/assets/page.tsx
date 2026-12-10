@@ -10,6 +10,7 @@ import { UploadAssetDialog } from "@/components/assets/upload-asset-dialog";
 import { Button } from "@/components/ui/button";
 import {
   AuthorizationError,
+  canApproveContent,
   canManageAssets,
   requireProjectAccess,
 } from "@/lib/auth/permissions";
@@ -52,6 +53,17 @@ export default async function ProjectAssetsLibraryPage({
   ]);
 
   const characters = charactersRes.data ?? [];
+  const { data: versionRows } = characters.length
+    ? await supabase
+        .from("character_versions")
+        .select("*")
+        .eq("project_id", project.id)
+        .order("version_number", { ascending: false })
+    : { data: [] as Tables<"character_versions">[] };
+  const characterVersions: Record<string, Tables<"character_versions">[]> = {};
+  for (const v of versionRows ?? []) {
+    (characterVersions[v.character_id] ??= []).push(v);
+  }
   const allAssets = assetsRes.data ?? [];
 
   const charNameMap = new Map(characters.map((c) => [c.id, c.name]));
@@ -170,6 +182,9 @@ export default async function ProjectAssetsLibraryPage({
         characters={characters}
         assetGroups={assetGroups}
         characterAssetCounts={characterAssetCounts}
+        characterVersions={characterVersions}
+        canEdit={canEdit}
+        canApprove={canApproveContent(role)}
       />
     </div>
   );

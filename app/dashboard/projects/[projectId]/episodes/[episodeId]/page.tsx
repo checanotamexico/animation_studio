@@ -9,7 +9,9 @@ import {
   Clock,
   Sparkles,
 } from "lucide-react";
+import { EditEpisodeDialog } from "@/components/episodes/edit-episode-dialog";
 import { EpisodeStatusSelect } from "@/components/episodes/episode-status-select";
+import { ScenePlanCard } from "@/components/episodes/scene-plan-card";
 import { EpisodeWorkspaceTabs } from "@/components/episodes/episode-workspace-tabs";
 import { QualityGatesCard } from "@/components/episodes/quality-gates-card";
 import type {
@@ -28,6 +30,7 @@ import {
 import {
   AuthorizationError,
   canApproveContent,
+  canMakeReviewDecisions,
   canEditScenes,
   canEditScripts,
   canManageEpisodes,
@@ -40,6 +43,8 @@ import {
   parseCreativeBrief,
   parseLockedTraits,
 } from "@/lib/domain/metadata";
+import { canReviewScenePlan, isEpisodeLocked } from "@/lib/domain/lifecycle";
+import { displayNameFor, loadProfiles } from "@/lib/profiles";
 import { evaluateEpisodeQualityGates } from "@/lib/review/queries";
 
 export const dynamic = "force-dynamic";
@@ -238,6 +243,21 @@ export default async function EpisodeDetailPage({
   const canEditEp = canManageEpisodes(role);
   const canApprove = canApproveContent(role);
 
+  const { data: planReviews } = await supabase
+    .from("reviews")
+    .select("decision, comments, reviewer_id, created_at")
+    .eq("target_type", "EPISODE")
+    .eq("target_id", episode.id)
+    .eq("scope", "SCENE_PLAN")
+    .in("decision", ["APPROVED", "CHANGES_REQUESTED"])
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const lastPlanReview = planReviews?.[0] ?? null;
+  const planProfiles = await loadProfiles(
+    supabase,
+    lastPlanReview ? [lastPlanReview.reviewer_id] : [],
+  );
+
   return (
     <div className="space-y-6">
       {/* Breadcrumb & Header */}
@@ -272,6 +292,7 @@ export default async function EpisodeDetailPage({
                 <Clock className="h-3.5 w-3.5" />
                 Objetivo: {formatDuration(episode.target_duration_sec)}
               </span>
+              {episode.format && <span>Formato: {episode.format}</span>}
               <span className="inline-flex items-center gap-1">
                 <Calendar className="h-3.5 w-3.5" />
                 Entrega:{" "}
@@ -287,6 +308,24 @@ export default async function EpisodeDetailPage({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {canEditEp && (
+              <EditEpisodeDialog
+                projectId={project.id}
+                locked={isEpisodeLocked(episode.status)}
+                episode={{
+                  id: episode.id,
+                  number: episode.number,
+                  title: episode.title,
+                  format: episode.format,
+                  targetDurationSec: episode.target_duration_sec,
+                  dueDate: episode.due_date,
+                  objective: brief.objective,
+                  audience: brief.audience,
+                  tone: brief.tone,
+                  constraints: brief.constraints,
+                }}
+              />
+            )}
             <EpisodeStatusSelect
               projectId={project.id}
               episodeId={episode.id}
@@ -310,9 +349,40 @@ export default async function EpisodeDetailPage({
         </div>
       </div>
 
-      <GenerationControls projectId={project.id} episodeId={episode.id}
-        approved={episode.scene_plan_approved_at !== null} canApprove={canApprove} canConfigure={role === "PRODUCER_ADMIN"}
-        projectBudget={project.budget_usd} episodeBudget={episode.budget_usd} allowOverride={project.allow_admin_budget_override} />
+      {/* Plan de escenas (FR-006) */}
+      <ScenePlanCard
+        projectId={project.id}
+        episodeId={episode.id}
+        approved={qualityGates.scenePlanApproved}
+        sceneCount={rawScenes.length}
+        canReview={canApprove}
+        reviewOpen={canReviewScenePlan(episode.status)}
+        lastDecision={
+          lastPlanReview &&
+          (lastPlanReview.decision === "APPROVED" ||
+            lastPlanReview.decision === "CHANGES_REQUESTED")
+            ? {
+                decision: lastPlanReview.decision,
+                comments: lastPlanReview.comments,
+                reviewerName: displayNameFor(
+                  planProfiles,
+                  lastPlanReview.reviewer_id,
+                ),
+                createdAt: lastPlanReview.created_at,
+              }
+            : null
+        }
+      />
+
+      {role === "PRODUCER_ADMIN" && (
+        <GenerationControls
+          projectId={project.id}
+          episodeId={episode.id}
+          projectBudget={project.budget_usd}
+          episodeBudget={episode.budget_usd}
+          allowOverride={project.allow_admin_budget_override}
+        />
+      )}
 
       {/* Quality Gates Panel (FR-022 / AC-08) */}
       <QualityGatesCard
@@ -384,6 +454,7 @@ export default async function EpisodeDetailPage({
         promptTemplates={promptTemplates}
         providers={providers}
         canEditScripts={canEditScripts(role)}
+        canRequestChanges={canMakeReviewDecisions(role)}
         canEditScenes={canEditScenes(role)}
         canGenerate={canRunGeneration(role)}
         canApprove={canApprove}

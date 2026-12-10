@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Box,
   CheckCircle2,
+  Cpu,
   Film,
   FolderKanban,
   LayoutDashboard,
@@ -14,6 +15,8 @@ import {
   Send,
   Shield,
   Sparkles,
+  UserCircle,
+  Users,
 } from "lucide-react";
 import { signOutAction } from "@/app/actions/auth";
 import { switchWorkspaceAction } from "@/app/actions/workspaces";
@@ -26,7 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ROLE_LABELS } from "@/lib/auth/roles";
+import { canManageMembers, ROLE_LABELS } from "@/lib/auth/roles";
 import type { ProjectStatus, WorkspaceRole } from "@/types/database";
 
 interface SidebarProps {
@@ -43,6 +46,7 @@ interface SidebarProps {
     status: ProjectStatus;
   }>;
   userEmail: string;
+  displayName: string | null;
   role: WorkspaceRole;
 }
 
@@ -51,6 +55,7 @@ export function DashboardSidebar({
   workspaces,
   projects,
   userEmail,
+  displayName,
   role,
 }: SidebarProps) {
   const pathname = usePathname();
@@ -94,6 +99,8 @@ export function DashboardSidebar({
     pathname === "/dashboard/review" ||
     pathname.startsWith("/dashboard/review/") ||
     /^\/dashboard\/projects\/[^/]+\/review(\/|$)/.test(pathname);
+  const isMembersActive = pathname.startsWith("/dashboard/admin/members");
+  const isProvidersActive = pathname.startsWith("/dashboard/admin/providers");
   const isExportActive =
     pathname === "/dashboard/export" ||
     pathname.startsWith("/dashboard/export/") ||
@@ -272,19 +279,47 @@ export function DashboardSidebar({
             </Link>
           </div>
         </div>
+
+        {canManageMembers(role) && (
+          <div className="space-y-1">
+            <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Administración
+            </p>
+            <Link
+              href="/dashboard/admin/members"
+              className={navLinkClass(isMembersActive)}
+            >
+              <Users className="h-4 w-4 shrink-0" />
+              <span>Miembros</span>
+            </Link>
+            <Link
+              href="/dashboard/admin/providers"
+              className={navLinkClass(isProvidersActive)}
+            >
+              <Cpu className="h-4 w-4 shrink-0" />
+              <span>Proveedores IA</span>
+            </Link>
+          </div>
+        )}
       </nav>
 
       {/* Footer / User */}
       <div className="border-t border-white/10 bg-[#0E1A2B]/65 p-4">
-        <div className="mb-3 min-w-0">
-          <p className="truncate text-xs font-medium text-[#F7F4EE]">
-            {userEmail}
-          </p>
-          <p className="flex items-center gap-1.5 text-[11px] text-[#F7F4EE]/60">
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#1E9E6A]" />
-            Sesión verificada
-          </p>
-        </div>
+        <Link
+          href="/dashboard/profile"
+          className="mb-3 flex min-w-0 items-center gap-2 rounded-md p-1 hover:bg-white/10"
+        >
+          <UserCircle className="h-5 w-5 shrink-0 text-[#F7F4EE]/70" />
+          <span className="min-w-0">
+            <span className="block truncate text-xs font-medium text-[#F7F4EE]">
+              {displayName ?? userEmail}
+            </span>
+            <span className="flex items-center gap-1.5 truncate text-[11px] text-[#F7F4EE]/60">
+              <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[#1E9E6A]" />
+              {displayName ? userEmail : "Sesión verificada"}
+            </span>
+          </span>
+        </Link>
         <form action={signOutAction}>
           <Button
             type="submit"

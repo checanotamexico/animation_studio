@@ -524,6 +524,9 @@ export default async function DashboardOverviewPage() {
                       <span className="text-muted-foreground">
                         {log.entity_type}
                       </span>
+                      <span className="text-[#132238]">
+                        por {log.actor_name}
+                      </span>
                       <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-[#2D3748]">
                         {log.entity_id.slice(0, 8)}…
                       </code>

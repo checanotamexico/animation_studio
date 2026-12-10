@@ -9,10 +9,14 @@ export const dynamic = "force-dynamic";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; next?: string; mode?: string }>;
 }) {
   const envConfigured = hasSupabaseEnv();
   const params = await searchParams;
+  const next =
+    params.next && params.next.startsWith("/") && !params.next.startsWith("//")
+      ? params.next
+      : undefined;
 
   if (envConfigured) {
     const supabase = await createClient();
@@ -21,7 +25,7 @@ export default async function LoginPage({
     } = await supabase.auth.getUser();
 
     if (user) {
-      redirect("/dashboard");
+      redirect(next ?? "/dashboard");
     }
   }
 
@@ -48,7 +52,12 @@ export default async function LoginPage({
             <MichiBrandLockup variant="hero" />
           </div>
 
-          <AuthForm envConfigured={envConfigured} initialError={initialError} />
+          <AuthForm
+            envConfigured={envConfigured}
+            initialError={initialError}
+            next={next}
+            initialMode={params.mode === "signup" ? "signup" : "signin"}
+          />
 
           <p className="text-center text-xs text-[#2D3748]/80">
             Michiestudio IA Animacion · by Checa Nota México · Supabase Auth + RLS

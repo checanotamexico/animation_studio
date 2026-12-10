@@ -17,7 +17,12 @@ export type WorkspaceRole =
 
 export type MemberStatus = "ACTIVE" | "INVITED" | "SUSPENDED";
 
-export type ProjectStatus = "DRAFT" | "ACTIVE" | "PAUSED" | "ARCHIVED";
+export type ProjectStatus =
+  | "DRAFT"
+  | "ACTIVE"
+  | "PAUSED"
+  | "CLOSED"
+  | "ARCHIVED";
 
 export type EpisodeStatus =
   | "DRAFT"
@@ -35,7 +40,21 @@ export type SceneStatus =
   | "CHANGES_REQUESTED"
   | "APPROVED";
 
-export type AssetType = "CHARACTER" | "SET" | "PROP" | "AUDIO" | "RENDER";
+export type AssetType =
+  | "CHARACTER"
+  | "SET"
+  | "PROP"
+  | "AUDIO"
+  | "RENDER"
+  | "VIDEO"
+  | "MODEL_3D"
+  | "RIG"
+  | "SUBTITLE"
+  | "OTHER";
+
+export type CharacterStatus = "DRAFT" | "APPROVED";
+
+export type ExportSource = "IN_APP" | "EXTERNAL";
 
 export type AssetStatus = "DRAFT" | "IN_REVIEW" | "APPROVED" | "OBSOLETE";
 
@@ -231,6 +250,7 @@ export type Database = {
           target_duration_sec: number | null;
           due_date: string | null;
           creative_brief: Json;
+          format: string | null;
           status: EpisodeStatus;
           created_at: string;
           updated_at: string;
@@ -247,6 +267,7 @@ export type Database = {
           target_duration_sec?: number | null;
           due_date?: string | null;
           creative_brief?: Json;
+          format?: string | null;
           status?: EpisodeStatus;
           created_at?: string;
           updated_at?: string;
@@ -263,6 +284,7 @@ export type Database = {
           target_duration_sec?: number | null;
           due_date?: string | null;
           creative_brief?: Json;
+          format?: string | null;
           status?: EpisodeStatus;
           created_at?: string;
           updated_at?: string;
@@ -426,6 +448,11 @@ export type Database = {
           name: string;
           locked_traits: Json;
           voice_config: Json;
+          description: string | null;
+          version_number: number;
+          status: CharacterStatus;
+          approved_by: string | null;
+          approved_at: string | null;
           created_at: string;
           updated_at: string;
           created_by: string | null;
@@ -436,6 +463,11 @@ export type Database = {
           name: string;
           locked_traits?: Json;
           voice_config?: Json;
+          description?: string | null;
+          version_number?: number;
+          status?: CharacterStatus;
+          approved_by?: string | null;
+          approved_at?: string | null;
           created_at?: string;
           updated_at?: string;
           created_by?: string | null;
@@ -446,6 +478,11 @@ export type Database = {
           name?: string;
           locked_traits?: Json;
           voice_config?: Json;
+          description?: string | null;
+          version_number?: number;
+          status?: CharacterStatus;
+          approved_by?: string | null;
+          approved_at?: string | null;
           created_at?: string;
           updated_at?: string;
           created_by?: string | null;
@@ -798,6 +835,7 @@ export type Database = {
           resolved_by: string | null;
           resolved_at: string | null;
           comments: string | null;
+          scope: "SCENE_PLAN" | null;
           created_at: string;
           updated_at: string;
           created_by: string | null;
@@ -815,6 +853,7 @@ export type Database = {
           resolved_by?: string | null;
           resolved_at?: string | null;
           comments?: string | null;
+          scope?: "SCENE_PLAN" | null;
           created_at?: string;
           updated_at?: string;
           created_by?: string | null;
@@ -832,6 +871,7 @@ export type Database = {
           resolved_by?: string | null;
           resolved_at?: string | null;
           comments?: string | null;
+          scope?: "SCENE_PLAN" | null;
           created_at?: string;
           updated_at?: string;
           created_by?: string | null;
@@ -853,6 +893,24 @@ export type Database = {
           },
         ];
       };
+      character_versions: {
+        Row: {
+          id: string;
+          character_id: string;
+          project_id: string;
+          version_number: number;
+          name: string;
+          description: string | null;
+          locked_traits: Json;
+          voice_config: Json;
+          status: CharacterStatus;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       exports: {
         Row: {
           id: string;
@@ -869,6 +927,11 @@ export type Database = {
           bundle_uri: string | null;
           duration_sec: number;
           metadata: Json;
+          source: ExportSource;
+          checksum_sha256: string | null;
+          technical_metadata: Json;
+          validation: Json;
+          failure_reason: string | null;
           approved_by: string | null;
           approved_at: string | null;
           created_by: string | null;
@@ -890,6 +953,11 @@ export type Database = {
           bundle_uri?: string | null;
           duration_sec?: number;
           metadata?: Json;
+          source?: ExportSource;
+          checksum_sha256?: string | null;
+          technical_metadata?: Json;
+          validation?: Json;
+          failure_reason?: string | null;
           approved_by?: string | null;
           approved_at?: string | null;
           created_by?: string | null;
@@ -911,6 +979,11 @@ export type Database = {
           bundle_uri?: string | null;
           duration_sec?: number;
           metadata?: Json;
+          source?: ExportSource;
+          checksum_sha256?: string | null;
+          technical_metadata?: Json;
+          validation?: Json;
+          failure_reason?: string | null;
           approved_by?: string | null;
           approved_at?: string | null;
           created_by?: string | null;
@@ -937,6 +1010,85 @@ export type Database = {
             columns: ["episode_id"];
             isOneToOne: false;
             referencedRelation: "episodes";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      profiles: {
+        Row: {
+          user_id: string;
+          email: string | null;
+          display_name: string;
+          avatar_url: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          email?: string | null;
+          display_name: string;
+          avatar_url?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          display_name?: string;
+          avatar_url?: string | null;
+        };
+        Relationships: [];
+      };
+      workspace_invitations: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          email: string;
+          role: WorkspaceRole;
+          expires_at: string;
+          invited_by: string | null;
+          accepted_at: string | null;
+          accepted_by: string | null;
+          revoked_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "workspace_invitations_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      project_members: {
+        Row: {
+          project_id: string;
+          user_id: string;
+          responsibility: string;
+          created_at: string;
+          updated_at: string;
+          created_by: string | null;
+        };
+        Insert: {
+          project_id: string;
+          user_id: string;
+          responsibility?: string;
+          created_at?: string;
+          updated_at?: string;
+          created_by?: string | null;
+        };
+        Update: {
+          responsibility?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "project_members_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
             referencedColumns: ["id"];
           },
         ];
@@ -1013,18 +1165,6 @@ export type Database = {
         Args: { p_target_type: ReviewTargetType; p_target_id: string; p_comments: string | null };
         Returns: string | null;
       };
-      approve_export: {
-        Args: { p_export_id: string; p_comments: string };
-        Returns: string;
-      };
-      stage_episode_export: {
-        Args: {
-          p_project_id: string; p_episode_id: string; p_version: number; p_preset: string;
-          p_format: string; p_resolution: string; p_destination: string; p_master_uri: string;
-          p_bundle_uri: string; p_duration: number; p_metadata: Json;
-        };
-        Returns: string;
-      };
       log_password_sign_in_failure: { Args: Record<PropertyKey, never>; Returns: undefined };
       cancel_generation_task: { Args: { p_task_id: string }; Returns: undefined };
       log_event: {
@@ -1070,6 +1210,110 @@ export type Database = {
           p_settings?: Json;
         };
         Returns: Database["public"]["Tables"]["workspaces"]["Row"];
+      };
+      invite_member: {
+        Args: {
+          p_workspace_id: string;
+          p_email: string;
+          p_role: WorkspaceRole;
+          p_expires_in_days?: number;
+        };
+        Returns: Json;
+      };
+      accept_invitation: {
+        Args: { p_token: string };
+        Returns: Json;
+      };
+      accept_invitation_by_id: {
+        Args: { p_invitation_id: string };
+        Returns: Json;
+      };
+      get_invitation: {
+        Args: { p_token: string };
+        Returns: Json;
+      };
+      my_pending_invitations: {
+        Args: Record<string, never>;
+        Returns: Array<{
+          invitation_id: string;
+          workspace_id: string;
+          workspace_name: string;
+          role: WorkspaceRole;
+          invitation_expires_at: string;
+        }>;
+      };
+      revoke_invitation: {
+        Args: { p_invitation_id: string };
+        Returns: undefined;
+      };
+      change_member_role: {
+        Args: { p_member_id: string; p_role: WorkspaceRole };
+        Returns: undefined;
+      };
+      set_member_status: {
+        Args: { p_member_id: string; p_status: MemberStatus };
+        Returns: undefined;
+      };
+      duplicate_project: {
+        Args: { p_project_id: string; p_title?: string | null };
+        Returns: string;
+      };
+      is_scene_plan_approved: {
+        Args: { p_episode_id: string };
+        Returns: boolean;
+      };
+      review_scene_plan: {
+        Args: {
+          p_episode_id: string;
+          p_decision: ReviewDecision;
+          p_comments?: string | null;
+        };
+        Returns: string;
+      };
+      approve_asset_version: {
+        Args: { p_asset_id: string; p_comments?: string | null };
+        Returns: Json;
+      };
+      request_asset_changes: {
+        Args: { p_asset_id: string; p_comments: string };
+        Returns: string;
+      };
+      approve_script_version: {
+        Args: { p_script_id: string; p_comments?: string | null };
+        Returns: Json;
+      };
+      request_script_changes: {
+        Args: { p_script_id: string; p_comments: string };
+        Returns: string;
+      };
+      create_script_version: {
+        Args: { p_episode_id: string; p_title: string; p_content: string };
+        Returns: Database["public"]["Tables"]["scripts"]["Row"];
+      };
+      create_asset_version: {
+        Args: {
+          p_asset_group_id: string;
+          p_uri: string;
+          p_format: string;
+          p_license_info: Json;
+        };
+        Returns: Database["public"]["Tables"]["assets"]["Row"];
+      };
+      reorder_scenes: {
+        Args: { p_episode_id: string; p_ordered_ids: string[] };
+        Returns: undefined;
+      };
+      asset_consent_problem: {
+        Args: { p_license_info: Json };
+        Returns: string | null;
+      };
+      approve_export: {
+        Args: { p_export_id: string; p_comments?: string | null };
+        Returns: Json;
+      };
+      record_export_download: {
+        Args: { p_export_id: string; p_file: string };
+        Returns: string;
       };
     };
     Enums: {

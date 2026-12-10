@@ -1,29 +1,20 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { approveScenePlanAction, configureGenerationBudgetAction } from "@/app/actions/production";
+import { configureGenerationBudgetAction } from "@/app/actions/production";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-export function GenerationControls({ projectId, episodeId, approved, canApprove, canConfigure,
-  projectBudget, episodeBudget, allowOverride }: {
-  projectId: string; episodeId: string; approved: boolean; canApprove: boolean; canConfigure: boolean;
+/** Presupuesto de generación del proyecto y del episodio (WP-3.3, solo Producción). */
+export function GenerationControls({ projectId, episodeId, projectBudget, episodeBudget, allowOverride }: {
+  projectId: string; episodeId: string;
   projectBudget: number | null; episodeBudget: number | null; allowOverride: boolean;
 }) {
   const [feedback, setFeedback] = useState("");
   const [pending, startTransition] = useTransition();
   return (
     <div className="flex flex-wrap items-start gap-3 rounded-md border p-3">
-      <div className="space-y-2">
-        <p className="text-sm">{approved ? "Plan de escenas aprobado" : "Plan de escenas pendiente de aprobación"}</p>
-        {canApprove && !approved && (
-          <Button size="sm" disabled={pending} onClick={() => startTransition(async () => {
-            const result = await approveScenePlanAction({ projectId, episodeId });
-            setFeedback(result.error ?? "Plan aprobado.");
-          })}>Aprobar plan de escenas</Button>
-        )}
-      </div>
-      {canConfigure && (
+      {(
         <details className="text-sm">
           <summary className="cursor-pointer">Presupuesto de generación</summary>
           <form className="mt-2 grid gap-2" onSubmit={(event) => {

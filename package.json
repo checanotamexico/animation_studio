@@ -7,9 +7,16 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "npm run test:unit",
+    "test:unit": "vitest run",
+    "test:db": "npx -y supabase@3.5.0 test db",
+    "test:e2e": "playwright test",
+    "db:reset": "npx -y supabase@3.5.0 db reset"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
+    "@google/model-viewer": "^4.4.0",
     "@radix-ui/react-dialog": "^1.1.14",
     "@radix-ui/react-label": "^2.1.7",
     "@radix-ui/react-select": "^2.2.5",
@@ -28,7 +35,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.1",
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4.1.8",
     "@types/node": "^22.15.29",
     "@types/react": "^19.1.6",
@@ -37,6 +44,7 @@
     "eslint-config-next": "^15.3.3",
     "supabase": "^3.5.0",
     "tailwindcss": "^4.1.8",
-    "typescript": "^5.8.3"
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.7"
   }
 }

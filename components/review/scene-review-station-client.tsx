@@ -730,7 +730,7 @@ export function SceneReviewStationClient({
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                           <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-muted-foreground">
                             <span>
-                              Revisor: {rev.reviewer_id.slice(0, 8)}…
+                              Revisor: {data.reviewerNames[rev.reviewer_id] ?? "Usuario"}
                             </span>
                             {rev.generation_task_id && (
                               <span className="rounded bg-muted px-1.5 py-0.5 text-[#C84B14]">

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { getAIAdapter } from "@/lib/ai/registry";
 import { processGenerationBatch } from "@/lib/ai/worker";
 import { generationEvent, generationSpan } from "@/lib/ai/observability";
-import { AI_PROVIDER_CATALOG } from "@/lib/ai/providers";
+import { resolveProviderCatalog } from "@/lib/ai/providers";
 import { createClient } from "@/lib/supabase/server";
 import { createWorkerSupabaseClient } from "@/lib/supabase/worker-client";
 import {
@@ -148,7 +148,7 @@ export async function createGenerationTaskAction(input: {
       };
     }
 
-    if (!AI_PROVIDER_CATALOG.some((entry) => entry.provider === parsed.data.provider && entry.models.some(
+    if (!resolveProviderCatalog().some((entry) => entry.provider === parsed.data.provider && entry.models.some(
       (model) => model.id === parsed.data.model && model.supportedTaskTypes.includes(parsed.data.taskType),
     ))) {
       return {
@@ -418,8 +418,11 @@ export async function promoteTaskToAssetAction(input: {
           origin: "SYNTHETIC_INTERNAL",
           license_type: `Generación IA (${task.provider} / ${task.model})`,
           source_attribution: `Michiestudio IA Animacion · Task ${task.id.slice(0, 8)}`,
-          consent_confirmed: true,
-          consent_notes: `Promovido desde generación ${task.task_type} (intento #${task.attempt_number}).`,
+          // WP-4.5: la salida de IA no trae licencia ni consentimiento
+          // confirmados; alguien debe revisarlos antes de poder aprobarla.
+          consent_confirmed: false,
+          represents_real_person: false,
+          consent_notes: `Promovido desde generación ${task.task_type} (intento #${task.attempt_number}). Confirma los términos del proveedor y, si imita a una persona real, su consentimiento.`,
         },
         created_by: user.id,
       })
@@ -433,10 +436,16 @@ export async function promoteTaskToAssetAction(input: {
       };
     }
 
-    await supabase
+    // Desde S1 los usuarios no actualizan generation_tasks; el vínculo lo
+    // escribe el backend de confianza tras verificar permiso y espacio.
+    const { error: linkError } = await createWorkerSupabaseClient()
       .from("generation_tasks")
       .update({ output_asset_id: asset.id })
-      .eq("id", task.id);
+      .eq("id", task.id)
+      .eq("workspace_id", task.workspace_id);
+    if (linkError) {
+      console.error("[production] No se pudo vincular la salida promovida:", linkError.message);
+    }
 
     revalidatePath("/dashboard/production");
     revalidatePath(`/dashboard/projects/${parsed.data.projectId}/production`);

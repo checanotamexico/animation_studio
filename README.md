@@ -27,9 +27,17 @@ cp .env.example .env.local
 
 > **Seguridad:** Nunca agregues el prefijo `NEXT_PUBLIC_` a `SUPABASE_SERVICE_ROLE_KEY` ni a futuras API keys de proveedores de IA.
 
-### 3. Aplicar la migración SQL en Supabase
+### 3. Aplicar las migraciones SQL en Supabase
 
-Ejecuta el contenido de `supabase/migrations/0001_initial_schema.sql` en el **SQL Editor** de tu proyecto en Supabase (o usa `supabase db push` con Supabase CLI).
+Las migraciones viven en `supabase/migrations/` y la CLI las aplica en orden de versión (el prefijo antes del primer `_`). Las seis iniciales conservan los nombres `0001_…`–`0005_…` y `00021_…` con los que ya están registradas en el proyecto remoto; las posteriores usan prefijo de fecha y hora.
+
+```bash
+npx supabase@3.5.0 link --project-ref <tu-project-ref>
+npx supabase@3.5.0 migration list
+npx supabase@3.5.0 db push
+```
+
+> Revisa `migration list` antes del `db push`: solo deben aparecer como pendientes las migraciones nuevas. Haz un respaldo antes y pruébalo primero en *staging*.
 
 ### 4. Levantar en desarrollo
 
@@ -39,45 +47,71 @@ npm run dev
 
 Abre `http://localhost:3000`.
 
-## Verificar Sprint 1
+## Desarrollo local con Supabase y datos semilla
 
-Aplica las migraciones en orden de nombre sobre un Supabase de desarrollo. El historial
-existente tiene dos archivos con prefijo `0002`. Para una instancia local nueva creada
-con Supabase CLI, renumera esos archivos en una copia temporal conservando su orden.
-Si usas el SQL Editor, ejecuta cada archivo por separado en el orden indicado por el nombre completo.
+Requiere Docker. El stack local aplica todas las migraciones y `supabase/seed.sql`:
 
-Configura `SUPABASE_SERVICE_ROLE_KEY` en el servidor para procesar tareas de generación
-y registrar credenciales rechazadas desde la aplicación. En Supabase Auth, habilita la
-escritura de auditoría en Postgres para que se copien los eventos de acceso.
+```bash
+npx supabase@3.5.0 start
+npm run db:reset
+```
 
-- Para pgTAP, ejecuta `supabase test db` desde el proyecto local con la suite de `supabase/tests`.
-- Para comparar roles, ejecuta `node --test tests/role-parity.test.mjs` con Node 24.
-- Para la prueba E2E, exporta las tres variables de Supabase local y `E1_APP_URL` con la URL local de Next.js.
-  Arranca Next.js con el mismo entorno y ejecuta `npx playwright install chromium` seguido de
-  `npx playwright test tests/sprint1.e2e.spec.mjs`. La prueba añade datos desechables a la instancia local.
+Toma `API URL` y la clave anónima o *publishable* de `npx supabase@3.5.0 status` y colócalas en `.env.local`.
 
-## Verificar Sprint 3
+El seed crea el workspace **Estudio Demo** con el proyecto piloto *El Michinoticiero* (episodio 1, 3 escenas, 2 personajes y 1 escenario) y un usuario por rol. Todos usan la contraseña `Studio-Demo-2026!`, que es **solo para uso local**:
 
-Aplica la migración E3 después de E1. Como el repositorio todavía carece de WP-2.4,
-las personas con permiso de aprobación pueden aprobar el plan desde el episodio.
-Cambiar la descripción, la acción, el diálogo, la duración o el orden de una escena
-invalida el plan. Producción puede configurar presupuestos en USD y habilitar una
-confirmación administrativa para excederlos.
+| Rol | Usuario |
+|---|---|
+| PRODUCER_ADMIN | `productor@studio.test` |
+| CREATIVE_DIRECTOR | `director@studio.test` |
+| WRITER | `guionista@studio.test` |
+| CHARACTER_DESIGNER | `disenador@studio.test` |
+| ANIMATOR_3D | `animador@studio.test` |
+| EDITOR | `editor@studio.test` |
+| QA_REVIEWER | `qa@studio.test` |
+| Otro workspace (pruebas de aislamiento) | `externo@otro-estudio.test` |
 
-- El cron de Vercel ejecuta `GET /api/tasks/process` cada minuto. Configura
-  `CRON_SECRET` e `INTERNAL_WORKER_TOKEN` con el mismo valor y
-  `SUPABASE_SERVICE_ROLE_KEY` solo en el servidor. Verifica que el plan de
-  Vercel del proyecto permita una ejecución por minuto.
-- `GENERATION_IMMEDIATE_WORKER=true` permite un disparo adicional tras encolar.
-  La cola y el cron siguen siendo responsables de la recuperación.
-- `SENTRY_DSN` activa trazas, errores y logs. Las condiciones de alerta se evalúan
-  en el worker y emiten los eventos `generation.alert.stalled`,
-  `generation.alert.failure_rate` y `generation.alert.budget`. Configura
-  los destinatarios y reglas de Issues en el proyecto Sentry correspondiente.
-- Para activar correos de revisión, configura `RESEND_API_KEY`,
-  `REVIEW_EMAIL_FROM` con un remitente verificado y `REVIEW_EMAIL_APP_URL`
-  con el origen HTTPS. Cada usuario puede activar esta entrega desde Avisos.
-- Ejecuta `supabase test db` y `npx playwright test tests/sprint3.e2e.spec.mjs`.
-  Para E2E, usa una instancia local desechable con las claves locales, exporta
-  `E3_APP_URL` y el mismo `INTERNAL_WORKER_TOKEN` en Next.js y en Playwright.
-  Mantén apagado el disparo inmediato al ejecutar la prueba.
+> `supabase db push` no aplica el seed. Nunca lo ejecutes contra un proyecto remoto.
+
+Para probar la administración de miembros, entra como `productor@studio.test` y ve a **Administración → Miembros**. El enlace de invitación se muestra en pantalla; el MVP no envía correos.
+
+## Exportación y medios (S4)
+
+- El ensamble del master usa **FFmpeg/ffprobe** en el servidor. En local basta con tenerlos en el `PATH`; en Vercel define `FFMPEG_PATH` y `FFPROBE_PATH` (por ejemplo con binarios estáticos incluidos en la función).
+- Las páginas de exportación declaran `maxDuration = 300`: el ensamble corre en segundo plano (`after()`) dentro de ese límite, sin cola dedicada.
+- Los archivos se suben **directo a Storage** con URL firmada. El bucket `studio-assets` acepta hasta 500 MB por archivo; en Supabase alojado, el límite global de Storage del proyecto también debe ser de al menos 500 MB.
+
+## Generación con IA: cola, costos y avisos (S3)
+
+- Las tareas de generación entran a una cola durable (pgmq) en la misma transacción que crea la tarea. El worker reclama intentos con un identificador de ejecución, envía *heartbeat* y un *reaper* recupera los intentos que lo pierden.
+- Antes de encolar se valida: plan de escenas aprobado y vigente (editar una escena lo invalida), activos aprobados y vinculados, voz configurada y presupuesto disponible. Producción define presupuestos en USD por proyecto y episodio.
+- **El disparo cada minuto lo hace Supabase Cron** (`pg_cron` + `pg_net`), porque el plan Hobby de Vercel solo permite crons diarios. La migración `20261210000200_s3_supabase_cron_worker.sql` programa el job `studio-generation-worker`. Este solo llama a `/api/tasks/process` cuando hay tareas en cola o en curso, o correos de revisión pendientes. Después de `db push`, guarda la URL y el token en Vault desde el SQL Editor de Supabase (nunca en el repositorio):
+
+  ```sql
+  select vault.create_secret('https://<tu-app>.vercel.app/api/tasks/process', 'studio_worker_url');
+  select vault.create_secret('<mismo valor que INTERNAL_WORKER_TOKEN>', 'studio_worker_token');
+  ```
+
+  Revisa las ejecuciones en **Integrations → Cron** o con `select * from net._http_response order by created desc limit 10;`.
+- `vercel.json` conserva un cron **diario** de respaldo, compatible con Hobby. El endpoint acepta `CRON_SECRET` (Vercel Cron) o `INTERNAL_WORKER_TOKEN` (Supabase Cron, disparo inmediato y pruebas). Configura ambos y `SUPABASE_SERVICE_ROLE_KEY` solo en el servidor.
+- `GENERATION_IMMEDIATE_WORKER=true` dispara el worker justo después de encolar; la cola y el cron siguen siendo responsables de la recuperación.
+- `SENTRY_DSN` activa trazas, errores y alertas (`generation.alert.stalled`, `generation.alert.failure_rate`, `generation.alert.budget`).
+- Correo de revisión opcional: `RESEND_API_KEY`, `REVIEW_EMAIL_FROM` (remitente verificado) y `REVIEW_EMAIL_APP_URL` (origen HTTPS). Cada usuario lo activa desde **Avisos**.
+- Proveedores (PD-03, WP-3.5): **Claude** para texto (`ANTHROPIC_API_KEY`, `ANTHROPIC_TEXT_MODEL`), **ElevenLabs** para voz (`ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL`, `ELEVENLABS_ALLOWED_VOICE_IDS`, `ELEVENLABS_DEFAULT_VOICE_ID`) y **Gemini** para imagen y video (`GEMINI_API_KEY`, `GEMINI_IMAGE_MODEL`, `GEMINI_VIDEO_MODEL`). Los modelos se definen por variable de entorno; un modelo de video sin configurar no se ofrece en la UI.
+- ElevenLabs solo locuta con voces de la lista autorizada. Agrega una voz clonada únicamente con el consentimiento firmado de su dueño.
+- Costos reales: Claude se calcula con los tokens que reporta la API. ElevenLabs y video usan la tarifa que configures (`ELEVENLABS_USD_PER_1K_CHARS`, `GEMINI_VIDEO_USD_PER_SECOND`); sin tarifa, el costo queda como estimado.
+- Un video que no termina dentro del límite de la tarea (180 s) falla **sin reintento automático**, porque la operación sigue cobrando en el proveedor. El error incluye el nombre de la operación para revisarla.
+- En Supabase Auth habilita la escritura de auditoría en Postgres para que los accesos se copien a `audit_logs`.
+
+## Pruebas
+
+| Capa | Comando | Ubicación |
+|---|---|---|
+| Unitarias (Vitest) | `npm run test:unit` | `tests/unit/` |
+| Base de datos (pgTAP: RLS, triggers, puertas de calidad) | `npm run test:db` (requiere el stack local) | `supabase/tests/database/` |
+| E2E (Playwright) | `npm run build && E2E_SUPABASE=1 npm run test:e2e` | `e2e/` |
+
+- Las pruebas pgTAP usan los helpers de `supabase/tests/database/00000-test-helpers.test.sql`. Por ejemplo, `tests.authenticate_as('qa@studio.test')` actúa como ese usuario bajo RLS.
+- Las pruebas E2E marcadas con `@supabase` se omiten si no se define `E2E_SUPABASE=1`.
+- `tests.create_user(email)` crea un usuario de prueba en `auth.users` (para invitaciones y perfiles).
+- La CI (`.github/workflows/ci.yml`) ejecuta en cada push: tipos, lint, pruebas unitarias, migraciones en limpio con `supabase db reset`, pgTAP y E2E contra Supabase local.

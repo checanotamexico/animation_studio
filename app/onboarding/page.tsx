@@ -3,9 +3,12 @@ import { redirect } from "next/navigation";
 import { ArrowLeft, LogOut } from "lucide-react";
 import { signOutAction } from "@/app/actions/auth";
 import { MichiBrandLockup, MichiEditorialRule } from "@/components/brand/michi-brand";
+import { AcceptInvitationButton } from "@/components/invitations/accept-invitation-button";
 import { CreateWorkspaceForm } from "@/components/onboarding/create-workspace-form";
 import { Button } from "@/components/ui/button";
 import { getUserActiveMemberships } from "@/lib/auth/permissions";
+import { ROLE_LABELS } from "@/lib/auth/roles";
+import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +25,10 @@ export default async function OnboardingPage({
 
   const params = await searchParams;
   const creatingAdditional = params.new === "1";
+
+  // Invitaciones pendientes para el correo de esta cuenta (WP-2.1)
+  const supabase = await createClient();
+  const { data: pendingInvitations } = await supabase.rpc("my_pending_invitations");
 
   if (!error && memberships.length > 0 && !creatingAdditional) {
     redirect("/dashboard");
@@ -79,6 +86,28 @@ export default async function OnboardingPage({
                 en el SQL Editor de Supabase y recarga esta página.
               </p>
             </div>
+          )}
+
+          {(pendingInvitations ?? []).length > 0 && (
+            <section className="space-y-3 rounded-xl border border-[#1E9E6A]/40 bg-white/95 p-4 shadow-xs">
+              <h2 className="text-sm font-semibold text-[#132238]">Tienes invitaciones pendientes</h2>
+              <ul className="space-y-3">
+                {(pendingInvitations ?? []).map((inv) => (
+                  <li
+                    key={inv.invitation_id}
+                    className="flex flex-col gap-2 rounded-lg border border-border bg-[#F7F4EE] p-3 text-sm"
+                  >
+                    <span>
+                      <strong>{inv.workspace_name}</strong> · {ROLE_LABELS[inv.role]}
+                    </span>
+                    <AcceptInvitationButton invitationId={inv.invitation_id} label="Unirme" />
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs text-[#2D3748]">
+                ¿No es tu caso? También puedes crear tu propio workspace.
+              </p>
+            </section>
           )}
 
           <CreateWorkspaceForm userEmail={user.email ?? "usuario"} />

@@ -27,6 +27,7 @@ export function EpisodeWorkspaceTabs({
   canEditScenes,
   canGenerate,
   canApprove,
+  canRequestChanges,
 }: {
   projectId: string;
   projectStyle: string;
@@ -42,6 +43,7 @@ export function EpisodeWorkspaceTabs({
   canEditScenes: boolean;
   canGenerate: boolean;
   canApprove: boolean;
+  canRequestChanges: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<"script" | "scenes">("script");
 
@@ -96,6 +98,7 @@ export function EpisodeWorkspaceTabs({
           scripts={scripts}
           canEdit={canEditScripts}
           canApprove={canApprove}
+          canRequestChanges={canRequestChanges}
         />
       ) : (
         <SceneBreakdownTab

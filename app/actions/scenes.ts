@@ -258,17 +258,13 @@ export async function reorderSceneAction(input: {
     const [moved] = reordered.splice(idx, 1);
     reordered.splice(targetIdx, 0, moved);
 
-    for (let i = 0; i < reordered.length; i++) {
-      const nextOrder = i + 1;
-      if (reordered[i].order_index !== nextOrder) {
-        const { error: updErr } = await supabase
-          .from("scenes")
-          .update({ order_index: nextOrder })
-          .eq("id", reordered[i].id);
-        if (updErr) {
-          return { error: updErr.message };
-        }
-      }
+    // Un solo UPDATE atómico bajo bloqueo (M-08).
+    const { error: reorderError } = await supabase.rpc("reorder_scenes", {
+      p_episode_id: input.episodeId,
+      p_ordered_ids: reordered.map((sc) => sc.id),
+    });
+    if (reorderError) {
+      return { error: reorderError.message };
     }
 
     revalidatePath(
@@ -309,21 +305,21 @@ export async function deleteSceneAction(input: {
       return { error: error.message };
     }
 
-    // Re-normalizar índices
+    // Re-normalizar índices en una sola operación atómica (M-08).
     const { data: remaining } = await supabase
       .from("scenes")
-      .select("id, order_index")
+      .select("id")
       .eq("episode_id", input.episodeId)
-      .order("order_index", { ascending: true });
+      .order("order_index", { ascending: true })
+      .order("created_at", { ascending: true });
 
-    if (remaining) {
-      for (let i = 0; i < remaining.length; i++) {
-        if (remaining[i].order_index !== i + 1) {
-          await supabase
-            .from("scenes")
-            .update({ order_index: i + 1 })
-            .eq("id", remaining[i].id);
-        }
+    if (remaining && remaining.length > 0) {
+      const { error: reorderError } = await supabase.rpc("reorder_scenes", {
+        p_episode_id: input.episodeId,
+        p_ordered_ids: remaining.map((sc) => sc.id),
+      });
+      if (reorderError) {
+        return { error: reorderError.message };
       }
     }
 

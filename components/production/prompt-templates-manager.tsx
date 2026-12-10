@@ -104,12 +104,12 @@ export function PromptTemplatesManager({
 
   function handleProviderChange(nextProv: string) {
     setDefaultProvider(nextProv);
-    setDefaultModel(getDefaultModelForProvider(nextProv, taskType));
+    setDefaultModel(getDefaultModelForProvider(nextProv, taskType, providers));
   }
 
   function handleTaskTypeChange(nextType: GenerationTaskType) {
     setTaskType(nextType);
-    setDefaultModel(getDefaultModelForProvider(defaultProvider, nextType));
+    setDefaultModel(getDefaultModelForProvider(defaultProvider, nextType, providers));
   }
 
   function handleDelete(templateId: string) {

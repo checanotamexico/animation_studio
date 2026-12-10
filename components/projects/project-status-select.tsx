@@ -10,14 +10,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  nextProjectStatuses,
+  PROJECT_STATUS_LABELS,
+} from "@/lib/domain/lifecycle";
 import type { ProjectStatus } from "@/types/database";
-
-const STATUS_OPTIONS: Array<{ value: ProjectStatus; label: string }> = [
-  { value: "DRAFT", label: "DRAFT" },
-  { value: "ACTIVE", label: "ACTIVE" },
-  { value: "PAUSED", label: "PAUSED" },
-  { value: "ARCHIVED", label: "ARCHIVED" },
-];
 
 export function ProjectStatusSelect({
   projectId,
@@ -33,6 +30,8 @@ export function ProjectStatusSelect({
   const [value, setValue] = useState<ProjectStatus>(currentStatus);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  // Solo se ofrecen las transiciones válidas (la BD es la autoridad).
+  const options: ProjectStatus[] = [currentStatus, ...nextProjectStatuses(currentStatus)];
 
   function handleChange(nextStatus: string) {
     const typedStatus = nextStatus as ProjectStatus;
@@ -60,22 +59,20 @@ export function ProjectStatusSelect({
         <Select
           value={value}
           onValueChange={handleChange}
-          disabled={disabled || isPending}
+          disabled={disabled || isPending || options.length === 1}
         >
           <SelectTrigger
-            className="h-8 w-36 font-mono text-xs"
+            className="h-8 w-44 text-xs"
             aria-label="Cambiar estado del proyecto"
           >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {STATUS_OPTIONS.map((opt) => (
-              <SelectItem
-                key={opt.value}
-                value={opt.value}
-                className="font-mono text-xs"
-              >
-                {opt.label}
+            {options.map((status) => (
+              <SelectItem key={status} value={status} className="text-xs">
+                {status === currentStatus
+                  ? `${PROJECT_STATUS_LABELS[status]} (actual)`
+                  : `→ ${PROJECT_STATUS_LABELS[status]}`}
               </SelectItem>
             ))}
           </SelectContent>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   Box,
+  CalendarDays,
   CheckCircle2,
   Clapperboard,
   Film,
@@ -9,8 +10,11 @@ import {
   Send,
   ShieldAlert,
   Sparkles,
+  Users,
 } from "lucide-react";
 import { CreateProjectDialog } from "@/components/projects/create-project-dialog";
+import { DuplicateProjectButton } from "@/components/projects/duplicate-project-button";
+import { EditProjectDialog } from "@/components/projects/edit-project-dialog";
 import { ProjectStatusSelect } from "@/components/projects/project-status-select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,6 +29,8 @@ import {
   canManageProjects,
   getActiveWorkspaceContext,
 } from "@/lib/auth/permissions";
+import { PROJECT_STATUS_LABELS } from "@/lib/domain/lifecycle";
+import { displayNameFor, loadProfiles } from "@/lib/profiles";
 import { createClient } from "@/lib/supabase/server";
 import type { ProjectStatus } from "@/types/database";
 
@@ -36,6 +42,8 @@ function statusBadgeVariant(status: ProjectStatus) {
       return "success" as const;
     case "PAUSED":
       return "warning" as const;
+    case "CLOSED":
+      return "outline" as const;
     case "ARCHIVED":
       return "destructive" as const;
     default:
@@ -60,7 +68,7 @@ export default async function ProjectsPage() {
       .order("created_at", { ascending: false }),
     supabase
       .from("audit_logs")
-      .select("id, action, entity_id, metadata, created_at")
+      .select("id, action, entity_id, metadata, created_at, user_id")
       .eq("workspace_id", context.activeWorkspace.id)
       .eq("entity_type", "project")
       .order("created_at", { ascending: false })
@@ -69,6 +77,10 @@ export default async function ProjectsPage() {
 
   const projects = projectsResult.data ?? [];
   const projectAudits = auditResult.data ?? [];
+  const auditProfiles = await loadProfiles(
+    supabase,
+    projectAudits.map((a) => a.user_id),
+  );
 
   return (
     <div className="space-y-8">
@@ -109,7 +121,8 @@ export default async function ProjectsPage() {
             Catálogo de Proyectos ({projects.length})
           </CardTitle>
           <CardDescription>
-            Flujo de estados disponible: DRAFT → ACTIVE → PAUSED → ARCHIVED.
+            Ciclo de vida: Borrador → Activo ⇄ En pausa → Cerrado → Archivado.
+            Solo se ofrecen las transiciones válidas.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -160,9 +173,9 @@ export default async function ProjectsPage() {
                       <td className="py-4 pr-4">
                         <Badge
                           variant={statusBadgeVariant(project.status)}
-                          className="font-mono text-[11px]"
+                          className="text-[11px]"
                         >
-                          {project.status}
+                          {PROJECT_STATUS_LABELS[project.status]}
                         </Badge>
                       </td>
                       <td className="py-4 pr-4">
@@ -181,7 +194,43 @@ export default async function ProjectsPage() {
                         )}
                       </td>
                       <td className="py-4 pr-4">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {isAdmin && project.status !== "ARCHIVED" && (
+                            <EditProjectDialog
+                              project={{
+                                id: project.id,
+                                workspaceId: context.activeWorkspace.id,
+                                title: project.title,
+                                format: project.format,
+                                style: project.style,
+                                creativeBible:
+                                  project.creative_bible &&
+                                  typeof project.creative_bible === "object" &&
+                                  !Array.isArray(project.creative_bible)
+                                    ? project.creative_bible
+                                    : {},
+                              }}
+                            />
+                          )}
+                          {isAdmin && (
+                            <DuplicateProjectButton
+                              workspaceId={context.activeWorkspace.id}
+                              projectId={project.id}
+                              projectTitle={project.title}
+                            />
+                          )}
+                          <Button asChild variant="outline" size="sm">
+                            <Link href={`/dashboard/projects/${project.id}/team`}>
+                              <Users className="h-3.5 w-3.5" />
+                              Equipo
+                            </Link>
+                          </Button>
+                          <Button asChild variant="outline" size="sm">
+                            <Link href={`/dashboard/projects/${project.id}/calendar`}>
+                              <CalendarDays className="h-3.5 w-3.5" />
+                              Calendario
+                            </Link>
+                          </Button>
                           <Button asChild variant="outline" size="sm">
                             <Link
                               href={`/dashboard/projects/${project.id}/episodes`}
@@ -298,6 +347,9 @@ export default async function ProjectsPage() {
                           {prevStatus} → {nextStatus}
                         </span>
                       )}
+                      <span className="text-xs text-muted-foreground">
+                        por {displayNameFor(auditProfiles, entry.user_id)}
+                      </span>
                     </div>
                     <time className="font-mono text-xs text-muted-foreground">
                       {new Date(entry.created_at).toLocaleString("es-MX", {

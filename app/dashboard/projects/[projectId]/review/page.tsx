@@ -5,6 +5,8 @@ import { ReviewInboxClient } from "@/components/review/review-inbox-client";
 import { Button } from "@/components/ui/button";
 import {
   AuthorizationError,
+  canApproveContent,
+  canMakeReviewDecisions,
   requireProjectAccess,
 } from "@/lib/auth/permissions";
 import { loadReviewInboxData } from "@/lib/review/queries";
@@ -28,7 +30,7 @@ export default async function ProjectReviewInboxPage({
     notFound();
   }
 
-  const { supabase, project, workspaceId } = access;
+  const { supabase, project, workspaceId, role } = access;
   const data = await loadReviewInboxData(supabase, workspaceId, project.id);
 
   return (
@@ -77,7 +79,11 @@ export default async function ProjectReviewInboxPage({
         </div>
       </div>
 
-      <ReviewInboxClient data={data} />
+      <ReviewInboxClient
+        data={data}
+        canApprove={canApproveContent(role)}
+        canRequestChanges={canMakeReviewDecisions(role)}
+      />
     </div>
   );
 }

@@ -34,13 +34,18 @@ export default async function DashboardLayout({
   }
 
   const supabase = await createClient();
-  const [{ data: projectRows }, { data: notifications }, { count: unread }] = await Promise.all([
+  const [{ data: projectRows }, { data: profile }, { data: notifications }, { count: unread }] = await Promise.all([
     supabase
-    .from("projects")
-    .select("id, title, status")
-    .eq("workspace_id", context.activeWorkspace.id)
-    .neq("status", "ARCHIVED")
-    .order("created_at", { ascending: false }),
+      .from("projects")
+      .select("id, title, status")
+      .eq("workspace_id", context.activeWorkspace.id)
+      .neq("status", "ARCHIVED")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("profiles")
+      .select("display_name")
+      .eq("user_id", context.user.id)
+      .maybeSingle(),
     supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(15),
     supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null),
   ]);
@@ -65,6 +70,7 @@ export default async function DashboardLayout({
         workspaces={workspaceOptions}
         projects={projects}
         userEmail={context.user.email ?? "usuario"}
+        displayName={profile?.display_name ?? null}
         role={context.role}
       />
       <main className="flex-1 overflow-x-hidden">

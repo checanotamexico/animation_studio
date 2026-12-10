@@ -2,10 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { logAuditEvent } from "@/lib/audit";
 import {
   APPROVAL_ROLES,
   AuthorizationError,
   requireProjectAccess,
+  REVIEW_DECISION_ROLES,
   SCRIPT_EDIT_ROLES,
 } from "@/lib/auth/permissions";
 
@@ -49,7 +51,7 @@ const scriptTargetSchema = z.object({
   projectId: z.string().uuid("Proyecto inválido."),
   episodeId: z.string().uuid("Episodio inválido."),
   scriptId: z.string().uuid("Guion inválido."),
-  comments: z.string().trim().max(500).optional(),
+  comments: z.string().trim().max(2000).optional(),
 });
 
 /**
@@ -68,7 +70,7 @@ export async function createScriptVersionAction(input: {
   }
 
   try {
-    const { supabase, user } = await requireProjectAccess(
+    const { supabase, user, workspaceId } = await requireProjectAccess(
       parsed.data.projectId,
       SCRIPT_EDIT_ROLES,
     );
@@ -84,34 +86,36 @@ export async function createScriptVersionAction(input: {
       return { error: "Episodio no encontrado en este proyecto." };
     }
 
-    const { data: latestScript } = await supabase
-      .from("scripts")
-      .select("version_number")
-      .eq("episode_id", parsed.data.episodeId)
-      .order("version_number", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    const nextVersion = (latestScript?.version_number ?? 0) + 1;
-
-    const { data: created, error: insertError } = await supabase
-      .from("scripts")
-      .insert({
-        episode_id: parsed.data.episodeId,
-        version_number: nextVersion,
-        title: parsed.data.title,
-        content: parsed.data.content,
-        status: "DRAFT",
-        created_by: user.id,
-      })
-      .select("*")
-      .single();
+    // Número de versión asignado de forma atómica en la base de datos (M-07).
+    const { data: created, error: insertError } = await supabase.rpc(
+      "create_script_version",
+      {
+        p_episode_id: parsed.data.episodeId,
+        p_title: parsed.data.title,
+        p_content: parsed.data.content,
+      },
+    );
 
     if (insertError || !created) {
       return {
         error: insertError?.message ?? "No se pudo guardar la nueva versión.",
       };
     }
+
+    await logAuditEvent(supabase, {
+      workspaceId,
+      userId: user.id,
+      action: "SCRIPT_VERSION_CREATED",
+      entityType: "script",
+      entityId: created.id,
+      metadata: {
+        project_id: parsed.data.projectId,
+        episode_id: parsed.data.episodeId,
+        version_number: created.version_number,
+        title: created.title,
+        status: created.status,
+      },
+    });
 
     revalidatePath(
       `/dashboard/projects/${parsed.data.projectId}/episodes/${parsed.data.episodeId}`,
@@ -147,7 +151,7 @@ export async function updateScriptDraftAction(input: {
   }
 
   try {
-    const { supabase } = await requireProjectAccess(
+    const { supabase, user, workspaceId } = await requireProjectAccess(
       parsed.data.projectId,
       SCRIPT_EDIT_ROLES,
     );
@@ -188,6 +192,20 @@ export async function updateScriptDraftAction(input: {
       return { error: updateError.message };
     }
 
+    await logAuditEvent(supabase, {
+      workspaceId,
+      userId: user.id,
+      action: "SCRIPT_UPDATED",
+      entityType: "script",
+      entityId: existing.id,
+      metadata: {
+        project_id: parsed.data.projectId,
+        episode_id: parsed.data.episodeId,
+        version_number: existing.version_number,
+        title: parsed.data.title,
+      },
+    });
+
     revalidatePath(
       `/dashboard/projects/${parsed.data.projectId}/episodes/${parsed.data.episodeId}`,
     );
@@ -216,7 +234,7 @@ export async function submitScriptForReviewAction(input: {
   }
 
   try {
-    const { supabase } = await requireProjectAccess(
+    const { supabase, user, workspaceId } = await requireProjectAccess(
       parsed.data.projectId,
       SCRIPT_EDIT_ROLES,
     );
@@ -247,6 +265,21 @@ export async function submitScriptForReviewAction(input: {
       return { error: updateError.message };
     }
 
+    await logAuditEvent(supabase, {
+      workspaceId,
+      userId: user.id,
+      action: "SCRIPT_STATUS_CHANGED",
+      entityType: "script",
+      entityId: existing.id,
+      metadata: {
+        project_id: parsed.data.projectId,
+        episode_id: parsed.data.episodeId,
+        version_number: existing.version_number,
+        previous_status: "DRAFT",
+        new_status: "IN_REVIEW",
+      },
+    });
+
     revalidatePath(
       `/dashboard/projects/${parsed.data.projectId}/episodes/${parsed.data.episodeId}`,
     );
@@ -260,10 +293,18 @@ export async function submitScriptForReviewAction(input: {
   }
 }
 
+function revalidateScriptPaths(projectId: string, episodeId: string) {
+  revalidatePath(`/dashboard/projects/${projectId}/episodes/${episodeId}`);
+  revalidatePath(`/dashboard/projects/${projectId}/review`);
+  revalidatePath("/dashboard/review");
+  revalidatePath("/dashboard");
+}
+
 /**
- * Aprueba una versión de guion (restringido a CREATIVE_DIRECTOR o PRODUCER_ADMIN).
- * Marca versiones APPROVED anteriores del mismo episodio como OBSOLETE,
- * registra la decisión en `reviews` y audita el evento.
+ * Aprueba una versión de guion en revisión (CREATIVE_DIRECTOR o
+ * PRODUCER_ADMIN). La RPC `approve_script_version` marca la aprobada anterior
+ * como OBSOLETE, aprueba, registra la revisión y audita en una sola
+ * transacción (M-08).
  */
 export async function approveScriptVersionAction(input: {
   projectId: string;
@@ -282,41 +323,23 @@ export async function approveScriptVersionAction(input: {
       APPROVAL_ROLES,
     );
 
-    const { data: target, error: fetchError } = await supabase
-      .from("scripts")
-      .select("id, episode_id, version_number, title, status")
-      .eq("id", parsed.data.scriptId)
-      .eq("episode_id", parsed.data.episodeId)
-      .maybeSingle();
-
-    if (fetchError || !target) {
+    const target = await findEpisodeScript(supabase, parsed.data);
+    if (!target) {
       return { error: "Versión de guion no encontrada." };
     }
-
     if (target.status === "APPROVED") {
       return { success: true, scriptId: target.id };
     }
 
-    if (target.status === "OBSOLETE") {
-      return {
-        error:
-          "No se puede aprobar una versión obsoleta. Crea una nueva versión en DRAFT.",
-      };
+    const { error } = await supabase.rpc("approve_script_version", {
+      p_script_id: target.id,
+      p_comments: parsed.data.comments || null,
+    });
+    if (error) {
+      return { error: error.message };
     }
 
-    const { error } = await supabase.rpc("approve_review_target", {
-      p_target_type: "SCRIPT",
-      p_target_id: target.id,
-      p_comments: parsed.data.comments ||
-        `Guion v${target.version_number} aprobado y bloqueado (FR-011).`,
-    });
-    if (error) return { error: error.message };
-
-    revalidatePath(
-      `/dashboard/projects/${parsed.data.projectId}/episodes/${parsed.data.episodeId}`,
-    );
-    revalidatePath("/dashboard");
-
+    revalidateScriptPaths(parsed.data.projectId, parsed.data.episodeId);
     return {
       success: true,
       scriptId: target.id,
@@ -328,4 +351,72 @@ export async function approveScriptVersionAction(input: {
     }
     return { error: "Error inesperado al aprobar la versión del guion." };
   }
+}
+
+/**
+ * Solicita cambios sobre un guion en revisión (FR-020): comentario
+ * obligatorio; la versión vuelve a DRAFT.
+ */
+export async function requestScriptChangesAction(input: {
+  projectId: string;
+  episodeId: string;
+  scriptId: string;
+  comments: string;
+}): Promise<ScriptActionResult> {
+  const parsed = scriptTargetSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Datos inválidos." };
+  }
+  const comments = parsed.data.comments ?? "";
+  if (comments.length < 3) {
+    return { error: "Explica qué cambios necesita el guion (mínimo 3 caracteres)." };
+  }
+
+  try {
+    const { supabase } = await requireProjectAccess(
+      parsed.data.projectId,
+      REVIEW_DECISION_ROLES,
+    );
+
+    const target = await findEpisodeScript(supabase, parsed.data);
+    if (!target) {
+      return { error: "Versión de guion no encontrada." };
+    }
+
+    const { error } = await supabase.rpc("request_script_changes", {
+      p_script_id: target.id,
+      p_comments: comments,
+    });
+    if (error) {
+      return { error: error.message };
+    }
+
+    revalidateScriptPaths(parsed.data.projectId, parsed.data.episodeId);
+    return { success: true, scriptId: target.id };
+  } catch (err) {
+    if (err instanceof AuthorizationError) {
+      return { error: err.message };
+    }
+    return { error: "Error inesperado al solicitar cambios al guion." };
+  }
+}
+
+async function findEpisodeScript(
+  supabase: Awaited<ReturnType<typeof requireProjectAccess>>["supabase"],
+  input: { projectId: string; episodeId: string; scriptId: string },
+) {
+  const { data: episode } = await supabase
+    .from("episodes")
+    .select("id")
+    .eq("id", input.episodeId)
+    .eq("project_id", input.projectId)
+    .maybeSingle();
+  if (!episode) return null;
+  const { data } = await supabase
+    .from("scripts")
+    .select("id, version_number, status")
+    .eq("id", input.scriptId)
+    .eq("episode_id", episode.id)
+    .maybeSingle();
+  return data;
 }
