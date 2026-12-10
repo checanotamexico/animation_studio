@@ -112,18 +112,21 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
 
       const promptTokens = json.usageMetadata?.promptTokenCount ?? 0;
       const outputTokens = (json.usageMetadata?.candidatesTokenCount ?? 0) + (json.usageMetadata?.thoughtsTokenCount ?? 0);
-      // Estimación estándar Gemini Flash ($0.30/1M in, $2.50/1M out)
-      const costAmount = Number(
-        (
-          (promptTokens / 1_000_000) * 0.30 +
-          (outputTokens / 1_000_000) * 2.50
-        ).toFixed(6),
-      );
+      // Solo se marca como calculado cuando Producción configura tarifas para
+      // este modelo. Los precios cambian por modelo/versión y no deben suponerse.
+      const inputRate = Number(process.env.GEMINI_TEXT_USD_PER_M_INPUT_TOKENS);
+      const outputRate = Number(process.env.GEMINI_TEXT_USD_PER_M_OUTPUT_TOKENS);
+      const hasConfiguredRates = Number.isFinite(inputRate) && inputRate > 0
+        && Number.isFinite(outputRate) && outputRate > 0;
+      const costAmount = hasConfiguredRates
+        ? Number(((promptTokens / 1_000_000) * inputRate
+          + (outputTokens / 1_000_000) * outputRate).toFixed(6))
+        : undefined;
 
       return {
         resultText,
-        actualCostAmount: json.usageMetadata ? costAmount : undefined,
-        costSource: json.usageMetadata ? "CALCULATED" : "ESTIMATE",
+        actualCostAmount: json.usageMetadata && hasConfiguredRates ? costAmount : undefined,
+        costSource: json.usageMetadata && hasConfiguredRates ? "CALCULATED" : "ESTIMATE",
         units: { input_tokens: promptTokens, output_tokens: outputTokens },
         costCurrency: "USD",
         providerMetadata: {
@@ -187,8 +190,11 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
           contentType: mimeType,
           extension,
         },
-        actualCostAmount: images.length * 0.04,
-        costSource: "CALCULATED",
+        // No se inventa una tarifa universal: puede variar según el modelo Imagen.
+        actualCostAmount: Number(process.env.GEMINI_IMAGE_USD_PER_IMAGE) > 0
+          ? Number((images.length * Number(process.env.GEMINI_IMAGE_USD_PER_IMAGE)).toFixed(6))
+          : undefined,
+        costSource: Number(process.env.GEMINI_IMAGE_USD_PER_IMAGE) > 0 ? "CALCULATED" : "ESTIMATE",
         units: images.length,
         costCurrency: "USD",
         providerMetadata: {
