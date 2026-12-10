@@ -6,7 +6,7 @@ test.describe("smoke sin sesión", () => {
     await expect(page.getByLabel("Correo electrónico")).toBeVisible();
     await expect(page.getByLabel("Contraseña")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: /Entrar al estudio/i }),
+      page.getByRole("button", { name: /Entrar a Michiestudio/i }),
     ).toBeVisible();
   });
 

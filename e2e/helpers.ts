@@ -20,6 +20,6 @@ export async function loginAs(page: Page, email: string): Promise<void> {
   await page.goto("/login");
   await page.getByLabel("Correo electrónico").fill(email);
   await page.getByLabel("Contraseña").fill(SEED_PASSWORD);
-  await page.getByRole("button", { name: /Entrar al estudio/i }).click();
+  await page.getByRole("button", { name: /Entrar a Michiestudio/i }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 }

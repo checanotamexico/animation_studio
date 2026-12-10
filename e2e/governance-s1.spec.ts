@@ -30,8 +30,8 @@ test("@supabase Dirección aprueba la escena y la descarga solo existe con el ma
   const scene = checked(await director.from("scenes").insert({
     episode_id: episode.id, order_index: 1, description: "Escena E1",
   }).select().single());
-  checked(await director.from("workspace_members").update({ role: "CREATIVE_DIRECTOR" })
-    .eq("workspace_id", workspace.id).eq("user_id", user.id).select("role").single());
+  // Quien crea el workspace es PRODUCER_ADMIN, rol aprobador; S2 impide dejar
+  // el workspace sin administrador, así que no se degrada a CREATIVE_DIRECTOR.
 
   await signedInContext(page, director, baseURL);
   const reviewPage = await page.goto(`/dashboard/projects/${project.id}/review/scenes/${scene.id}`,
