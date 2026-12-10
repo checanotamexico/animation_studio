@@ -19,7 +19,22 @@ export interface ProviderAvailabilityInfo extends AIProviderCatalogEntry {
   configured: boolean;
 }
 
-export const AI_PROVIDER_CATALOG: AIProviderCatalogEntry[] = [
+/**
+ * Un modelo de proveedor real se define en configuración (PD-03): el ID viene de
+ * `modelEnvKey` y, si no está, de `defaultId`. Sin ninguno de los dos, el modelo no
+ * se ofrece (p. ej. video, cuyo modelo vigente cambia con frecuencia).
+ */
+interface AIModelSlot extends Omit<AIModelCatalogEntry, "id"> {
+  modelEnvKey?: string;
+  defaultId?: string;
+  id?: string;
+}
+
+interface AIProviderSlot extends Omit<AIProviderCatalogEntry, "models"> {
+  models: AIModelSlot[];
+}
+
+const PROVIDER_SLOTS: AIProviderSlot[] = [
   {
     provider: "mock-studio",
     label: "Mock Studio (Integrado)",
@@ -29,34 +44,46 @@ export const AI_PROVIDER_CATALOG: AIProviderCatalogEntry[] = [
       {
         id: "mock-studio-v1",
         label: "Mock Studio v1 (Multimodal)",
-        supportedTaskTypes: [
-          "IMAGE_CONCEPT",
-          "TEXT_SCRIPT",
-          "VOICE_AUDIO",
-          "VIDEO_CLIP",
-        ],
-        estimatedCostPerRunUsd: {
-          TEXT_SCRIPT: 0.004,
-          IMAGE_CONCEPT: 0.04,
-          VOICE_AUDIO: 0.015,
-          VIDEO_CLIP: 0.18,
-        },
+        supportedTaskTypes: ["IMAGE_CONCEPT", "TEXT_SCRIPT", "VOICE_AUDIO", "VIDEO_CLIP"],
+        estimatedCostPerRunUsd: { TEXT_SCRIPT: 0.004, IMAGE_CONCEPT: 0.04, VOICE_AUDIO: 0.015, VIDEO_CLIP: 0.18 },
       },
       {
         id: "mock-studio-fast",
         label: "Mock Studio Fast (Draft)",
-        supportedTaskTypes: [
-          "IMAGE_CONCEPT",
-          "TEXT_SCRIPT",
-          "VOICE_AUDIO",
-          "VIDEO_CLIP",
-        ],
-        estimatedCostPerRunUsd: {
-          TEXT_SCRIPT: 0.002,
-          IMAGE_CONCEPT: 0.02,
-          VOICE_AUDIO: 0.008,
-          VIDEO_CLIP: 0.09,
-        },
+        supportedTaskTypes: ["IMAGE_CONCEPT", "TEXT_SCRIPT", "VOICE_AUDIO", "VIDEO_CLIP"],
+        estimatedCostPerRunUsd: { TEXT_SCRIPT: 0.002, IMAGE_CONCEPT: 0.02, VOICE_AUDIO: 0.008, VIDEO_CLIP: 0.09 },
+      },
+    ],
+  },
+  {
+    provider: "anthropic-claude",
+    label: "Claude (Anthropic)",
+    description:
+      "Proveedor primario de texto (PD-03): guion, desglose y prompts. Requiere ANTHROPIC_API_KEY; el modelo se define con ANTHROPIC_TEXT_MODEL.",
+    requiresEnvKey: "ANTHROPIC_API_KEY",
+    models: [
+      {
+        modelEnvKey: "ANTHROPIC_TEXT_MODEL",
+        defaultId: "claude-opus-5-5",
+        label: "Claude (Texto / Guion)",
+        supportedTaskTypes: ["TEXT_SCRIPT"],
+        estimatedCostPerRunUsd: { TEXT_SCRIPT: 0.03 },
+      },
+    ],
+  },
+  {
+    provider: "elevenlabs",
+    label: "ElevenLabs",
+    description:
+      "Proveedor de voz por personaje (PD-03). Requiere ELEVENLABS_API_KEY y voces autorizadas en ELEVENLABS_ALLOWED_VOICE_IDS.",
+    requiresEnvKey: "ELEVENLABS_API_KEY",
+    models: [
+      {
+        modelEnvKey: "ELEVENLABS_MODEL",
+        defaultId: "eleven_multilingual_v2",
+        label: "ElevenLabs (Voz / TTS)",
+        supportedTaskTypes: ["VOICE_AUDIO"],
+        estimatedCostPerRunUsd: { VOICE_AUDIO: 0.05 },
       },
     ],
   },
@@ -64,28 +91,62 @@ export const AI_PROVIDER_CATALOG: AIProviderCatalogEntry[] = [
     provider: "google-gemini",
     label: "Google Gemini",
     description:
-      "Adaptador oficial de servidor con GEMINI_API_KEY para guiones (gemini-2.5-flash) e imagen conceptual (imagen-3.0-generate-002).",
+      "Imagen conceptual y video (PD-03), texto como alterno. Requiere GEMINI_API_KEY; modelos en GEMINI_TEXT_MODEL, GEMINI_IMAGE_MODEL y GEMINI_VIDEO_MODEL.",
     requiresEnvKey: "GEMINI_API_KEY",
     models: [
       {
-        id: "gemini-2.5-flash",
-        label: "Gemini 2.5 Flash (Texto / Guion)",
+        modelEnvKey: "GEMINI_TEXT_MODEL",
+        defaultId: "gemini-2.5-flash",
+        label: "Gemini (Texto / Guion)",
         supportedTaskTypes: ["TEXT_SCRIPT"],
-        estimatedCostPerRunUsd: {
-          TEXT_SCRIPT: 0.0035,
-        },
+        estimatedCostPerRunUsd: { TEXT_SCRIPT: 0.0035 },
       },
       {
-        id: "imagen-3.0-generate-002",
-        label: "Imagen 3 (Concepto Visual)",
+        modelEnvKey: "GEMINI_IMAGE_MODEL",
+        defaultId: "imagen-3.0-generate-002",
+        label: "Gemini (Concepto Visual)",
         supportedTaskTypes: ["IMAGE_CONCEPT"],
-        estimatedCostPerRunUsd: {
-          IMAGE_CONCEPT: 0.04,
-        },
+        estimatedCostPerRunUsd: { IMAGE_CONCEPT: 0.04 },
+      },
+      {
+        // Sin valor por defecto: Google retira modelos de video con frecuencia.
+        modelEnvKey: "GEMINI_VIDEO_MODEL",
+        label: "Gemini (Video / Toma)",
+        supportedTaskTypes: ["VIDEO_CLIP"],
+        estimatedCostPerRunUsd: { VIDEO_CLIP: 3.2 },
       },
     ],
   },
 ];
+
+function envValue(key: string | undefined): string | undefined {
+  if (!key || typeof process === "undefined") return undefined;
+  const value = process.env[key]?.trim();
+  return value ? value : undefined;
+}
+
+/** Resuelve el catálogo con los modelos configurados. Llamar solo en servidor. */
+export function resolveProviderCatalog(): AIProviderCatalogEntry[] {
+  return PROVIDER_SLOTS.map(({ models, ...provider }) => ({
+    ...provider,
+    models: models.flatMap(({ modelEnvKey, defaultId, id, ...model }) => {
+      const resolved = id ?? envValue(modelEnvKey) ?? defaultId;
+      return resolved ? [{ ...model, id: resolved }] : [];
+    }),
+  }));
+}
+
+/** Catálogo con los valores por defecto (sin variables de entorno). */
+export const AI_PROVIDER_CATALOG: AIProviderCatalogEntry[] = PROVIDER_SLOTS.map(
+  ({ models, ...provider }) => ({
+    ...provider,
+    models: models.flatMap(({ modelEnvKey: _key, defaultId, id, ...model }) => {
+      void _key;
+      const resolved = id ?? defaultId;
+      return resolved ? [{ ...model, id: resolved }] : [];
+    }),
+  }),
+);
 
 export const PROMPT_TEMPLATE_VARIABLES = [
   { key: "{{scene_description}}", label: "Descripción de escena" },
@@ -138,8 +199,9 @@ export function estimateClientCostUsd(
   model: string,
   taskType: GenerationTaskType,
   promptLength: number,
+  catalog: readonly AIProviderCatalogEntry[] = AI_PROVIDER_CATALOG,
 ): number {
-  const providerEntry = AI_PROVIDER_CATALOG.find(
+  const providerEntry = catalog.find(
     (p) => p.provider === provider,
   );
   const modelEntry = providerEntry?.models.find((m) => m.id === model);
@@ -156,8 +218,9 @@ export function estimateClientCostUsd(
 export function getDefaultModelForProvider(
   provider: string,
   taskType: GenerationTaskType,
+  catalog: readonly AIProviderCatalogEntry[] = AI_PROVIDER_CATALOG,
 ): string {
-  const entry = AI_PROVIDER_CATALOG.find((p) => p.provider === provider);
+  const entry = catalog.find((p) => p.provider === provider);
   const matching = entry?.models.find((m) =>
     m.supportedTaskTypes.includes(taskType),
   );

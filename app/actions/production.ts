@@ -7,7 +7,7 @@ import { z } from "zod";
 import { getAIAdapter } from "@/lib/ai/registry";
 import { processGenerationBatch } from "@/lib/ai/worker";
 import { generationEvent, generationSpan } from "@/lib/ai/observability";
-import { AI_PROVIDER_CATALOG } from "@/lib/ai/providers";
+import { resolveProviderCatalog } from "@/lib/ai/providers";
 import { createClient } from "@/lib/supabase/server";
 import { createWorkerSupabaseClient } from "@/lib/supabase/worker-client";
 import {
@@ -148,7 +148,7 @@ export async function createGenerationTaskAction(input: {
       };
     }
 
-    if (!AI_PROVIDER_CATALOG.some((entry) => entry.provider === parsed.data.provider && entry.models.some(
+    if (!resolveProviderCatalog().some((entry) => entry.provider === parsed.data.provider && entry.models.some(
       (model) => model.id === parsed.data.model && model.supportedTaskTypes.includes(parsed.data.taskType),
     ))) {
       return {

@@ -308,7 +308,9 @@ begin
   values (v_project.workspace_id, v_project.id, v_episode, p_scene, p_type, p_provider,
     p_model, p_prompt, p_parameters, p_estimate, p_estimate, 'USD', p_actor,
     p_key, p_parent, coalesce(v_parent.attempt_number + 1, 1), coalesce(v_parent.max_attempts,3),
-    coalesce(v_parent.timeout_sec,90), now() + make_interval(secs => p_delay)) returning id into v_existing;
+    -- El video tarda minutos en el proveedor: usa el máximo permitido (180 s).
+    coalesce(v_parent.timeout_sec, case when p_type = 'VIDEO_CLIP' then 180 else 90 end),
+    now() + make_interval(secs => p_delay)) returning id into v_existing;
   return v_existing;
 end;
 $$;

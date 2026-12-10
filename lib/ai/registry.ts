@@ -1,7 +1,9 @@
 import { GoogleGeminiAdapter } from "@/lib/ai/adapters/google-gemini";
 import { MockStudioAdapter } from "@/lib/ai/adapters/mock-studio";
+import { AnthropicClaudeAdapter } from "@/lib/ai/adapters/anthropic-claude";
+import { ElevenLabsAdapter } from "@/lib/ai/adapters/elevenlabs";
 import {
-  AI_PROVIDER_CATALOG,
+  resolveProviderCatalog,
   type ProviderAvailabilityInfo,
 } from "@/lib/ai/providers";
 import type { AIProviderAdapter } from "@/lib/ai/types";
@@ -9,6 +11,8 @@ import type { AIProviderAdapter } from "@/lib/ai/types";
 const ADAPTER_INSTANCES: Record<string, AIProviderAdapter> = {
   "mock-studio": new MockStudioAdapter(),
   "google-gemini": new GoogleGeminiAdapter(),
+  "anthropic-claude": new AnthropicClaudeAdapter(),
+  elevenlabs: new ElevenLabsAdapter(),
 };
 
 export function getAIAdapter(provider: string): AIProviderAdapter {
@@ -24,7 +28,7 @@ export function getAIAdapter(provider: string): AIProviderAdapter {
  * evaluado exclusivamente en servidor (sin exponer jamás las API keys).
  */
 export function getServerProviderAvailability(): ProviderAvailabilityInfo[] {
-  return AI_PROVIDER_CATALOG.map((entry) => {
+  return resolveProviderCatalog().map((entry) => {
     const adapter = ADAPTER_INSTANCES[entry.provider];
     return {
       ...entry,

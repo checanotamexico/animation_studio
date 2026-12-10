@@ -68,6 +68,14 @@ jobs:
           supabase status -o json > /tmp/supabase-status.json
           echo "NEXT_PUBLIC_SUPABASE_URL=$(jq -r '.API_URL' /tmp/supabase-status.json)" >> "$GITHUB_ENV"
           echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$(jq -r '.ANON_KEY // .PUBLISHABLE_KEY' /tmp/supabase-status.json)" >> "$GITHUB_ENV"
+          # Solo el stack local efímero de CI: la clave service role y el token del
+          # worker no existen fuera de este job.
+          SERVICE_KEY="$(jq -r '.SERVICE_ROLE_KEY // .SECRET_KEY' /tmp/supabase-status.json)"
+          WORKER_TOKEN="$(openssl rand -hex 24)"
+          echo "::add-mask::$SERVICE_KEY"
+          echo "::add-mask::$WORKER_TOKEN"
+          echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_KEY" >> "$GITHUB_ENV"
+          echo "INTERNAL_WORKER_TOKEN=$WORKER_TOKEN" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build

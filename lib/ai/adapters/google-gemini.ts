@@ -1,5 +1,5 @@
 import { adapterSignal, AIProviderError } from "@/lib/ai/types";
-import { estimateClientCostUsd } from "@/lib/ai/providers";
+import { estimateClientCostUsd, resolveProviderCatalog } from "@/lib/ai/providers";
 import type {
   AICostEstimate,
   AIExecutionInput,
@@ -18,6 +18,7 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
   readonly supportedTaskTypes: readonly GenerationTaskType[] = [
     "TEXT_SCRIPT",
     "IMAGE_CONCEPT",
+    "VIDEO_CLIP",
   ];
 
   private getApiKey(): string | null {
@@ -39,6 +40,7 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
       input.model,
       input.taskType,
       input.prompt.length,
+      resolveProviderCatalog(),
     );
     return {
       amount,
@@ -198,8 +200,99 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
       };
     }
 
+    if (input.taskType === "VIDEO_CLIP") {
+      return this.generateVideo(input, apiKey, started);
+    }
+
     throw new Error(
       `GoogleGeminiAdapter no soporta el tipo de tarea ${input.taskType}. Usa mock-studio para este tipo.`,
     );
   }
+
+  /**
+   * Video por operación larga (predictLongRunning + sondeo). El ID del modelo viene
+   * de GEMINI_VIDEO_MODEL. Se deja de esperar unos segundos antes del límite de la
+   * tarea y se falla SIN reintento: la operación sigue cobrando en el proveedor y un
+   * reintento automático pagaría dos veces la misma toma.
+   */
+  private async generateVideo(input: AIExecutionInput, apiKey: string, started: number): Promise<AIExecutionOutput> {
+    if (!input.model) {
+      throw new AIProviderError("NOT_CONFIGURED", false, "GEMINI_VIDEO_MODEL no está configurado.");
+    }
+    const base = "https://generativelanguage.googleapis.com/v1beta";
+    const signal = adapterSignal(input);
+    const headers = { "Content-Type": "application/json", "x-goog-api-key": apiKey };
+    const aspectRatio = input.parameters?.aspect_ratio === "9:16" ? "9:16" : "16:9";
+
+    const submit = await fetch(`${base}/models/${encodeURIComponent(input.model)}:predictLongRunning`, {
+      method: "POST",
+      signal,
+      headers,
+      body: JSON.stringify({ instances: [{ prompt: input.prompt }], parameters: { aspectRatio } }),
+    });
+    if (!submit.ok) throw AIProviderError.fromHttp(submit.status);
+    let operation = (await submit.json()) as GeminiOperation;
+    if (!operation.name) throw new AIProviderError("PROVIDER_ERROR", false, "Gemini no devolvió la operación de video.");
+
+    const giveUpAt = started + Math.max(5, input.timeoutSec - 8) * 1000;
+    const pollMs = Number(process.env.GEMINI_VIDEO_POLL_MS) > 0 ? Number(process.env.GEMINI_VIDEO_POLL_MS) : 10_000;
+    while (!operation.done) {
+      if (Date.now() + pollMs > giveUpAt) {
+        throw new AIProviderError("VIDEO_TIMEOUT", false,
+          `El video no terminó a tiempo (operación ${operation.name}); revisa antes de reintentar para no pagar doble.`);
+      }
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, pollMs);
+        signal.addEventListener("abort", () => { clearTimeout(timer); reject(signal.reason); }, { once: true });
+      });
+      const poll = await fetch(`${base}/${operation.name}`, { signal, headers: { "x-goog-api-key": apiKey } });
+      if (!poll.ok) throw AIProviderError.fromHttp(poll.status);
+      operation = (await poll.json()) as GeminiOperation;
+    }
+
+    if (operation.error) {
+      throw new AIProviderError("PROVIDER_ERROR", false, operation.error.message || "Gemini no generó el video.");
+    }
+    const video = operation.response?.generateVideoResponse;
+    const uri = video?.generatedSamples?.[0]?.video?.uri;
+    if (!uri) {
+      const filtered = video?.raiMediaFilteredReasons?.join("; ");
+      throw new AIProviderError(filtered ? "CONTENT_FILTERED" : "EMPTY_OUTPUT", false,
+        filtered ? `El proveedor filtró el video: ${filtered}` : "Gemini no devolvió el video.");
+    }
+    const download = await fetch(uri, { signal, headers: { "x-goog-api-key": apiKey }, redirect: "follow" });
+    if (!download.ok) throw AIProviderError.fromHttp(download.status);
+    const data = new Uint8Array(await download.arrayBuffer());
+    if (data.byteLength === 0) throw new AIProviderError("EMPTY_OUTPUT", false, "El video descargado está vacío.");
+
+    const seconds = Number(input.parameters?.duration_seconds) > 0 ? Number(input.parameters?.duration_seconds) : 8;
+    const rate = Number(process.env.GEMINI_VIDEO_USD_PER_SECOND);
+    const calculated = Number.isFinite(rate) && rate > 0;
+    return {
+      generatedBinary: { data, contentType: "video/mp4", extension: "mp4" },
+      actualCostAmount: calculated ? Number((seconds * rate).toFixed(6)) : undefined,
+      costSource: calculated ? "CALCULATED" : "ESTIMATE",
+      costCurrency: "USD",
+      units: { seconds },
+      providerMetadata: {
+        model: input.model,
+        operation: operation.name,
+        aspect_ratio: aspectRatio,
+        latency_ms: Date.now() - started,
+        content_type: "video/mp4",
+      },
+    };
+  }
+}
+
+interface GeminiOperation {
+  name?: string;
+  done?: boolean;
+  error?: { code?: number; message?: string };
+  response?: {
+    generateVideoResponse?: {
+      generatedSamples?: Array<{ video?: { uri?: string } }>;
+      raiMediaFilteredReasons?: string[];
+    };
+  };
 }

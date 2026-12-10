@@ -149,8 +149,8 @@ export function GenerateSceneDialog({
   );
 
   const estimatedCost = useMemo(
-    () => estimateClientCostUsd(provider, model, taskType, prompt.length),
-    [provider, model, taskType, prompt.length],
+    () => estimateClientCostUsd(provider, model, taskType, prompt.length, providers),
+    [provider, model, taskType, prompt.length, providers],
   );
 
   function handleOpenChange(nextOpen: boolean) {
@@ -187,13 +187,13 @@ export function GenerateSceneDialog({
 
     if (nextProviderEntry) {
       setProvider(nextProviderEntry.provider);
-      setModel(getDefaultModelForProvider(nextProviderEntry.provider, nextType));
+      setModel(getDefaultModelForProvider(nextProviderEntry.provider, nextType, providers));
     }
   }
 
   function handleProviderChange(nextProvider: string) {
     setProvider(nextProvider);
-    setModel(getDefaultModelForProvider(nextProvider, taskType));
+    setModel(getDefaultModelForProvider(nextProvider, taskType, providers));
   }
 
   function handleTemplateChange(nextTemplateId: string) {
@@ -226,7 +226,7 @@ export function GenerateSceneDialog({
       );
       setModel(
         validModel?.id ??
-          getDefaultModelForProvider(tplProvider.provider, taskType),
+          getDefaultModelForProvider(tplProvider.provider, taskType, providers),
       );
     }
   }

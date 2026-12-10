@@ -8,10 +8,15 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 240;
 
 function authorized(request: Request) {
-  const secret = process.env.INTERNAL_WORKER_TOKEN?.trim();
-  if (!secret) return false;
+  // Vercel Cron envía CRON_SECRET; las llamadas internas (acción inmediata, E2E) usan
+  // INTERNAL_WORKER_TOKEN. Cualquiera de los dos, si está configurado, autoriza.
+  const secrets = [process.env.CRON_SECRET, process.env.INTERNAL_WORKER_TOKEN]
+    .map((value) => value?.trim())
+    .filter((value): value is string => Boolean(value));
+  if (secrets.length === 0) return false;
   const digest = (value: string) => createHash("sha256").update(value).digest();
-  return timingSafeEqual(digest(request.headers.get("authorization") ?? ""), digest("Bearer " + secret));
+  const received = digest(request.headers.get("authorization") ?? "");
+  return secrets.some((secret) => timingSafeEqual(received, digest("Bearer " + secret)));
 }
 
 export async function GET(request: Request) {

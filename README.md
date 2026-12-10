@@ -85,10 +85,14 @@ Para probar la administración de miembros, entra como `productor@studio.test` y
 
 - Las tareas de generación entran a una cola durable (pgmq) en la misma transacción que crea la tarea. El worker reclama intentos con un identificador de ejecución, envía *heartbeat* y un *reaper* recupera los intentos que lo pierden.
 - Antes de encolar se valida: plan de escenas aprobado y vigente (editar una escena lo invalida), activos aprobados y vinculados, voz configurada y presupuesto disponible. Producción define presupuestos en USD por proyecto y episodio.
-- El cron de Vercel ejecuta `GET /api/tasks/process` cada minuto. Configura `CRON_SECRET` e `INTERNAL_WORKER_TOKEN` con el mismo valor y `SUPABASE_SERVICE_ROLE_KEY` solo en el servidor. Verifica que el plan de Vercel permita una ejecución por minuto.
+- El cron de Vercel ejecuta `GET /api/tasks/process` cada minuto. El endpoint acepta `CRON_SECRET` (lo envía Vercel Cron) o `INTERNAL_WORKER_TOKEN` (disparo inmediato y pruebas); configura ambos y `SUPABASE_SERVICE_ROLE_KEY` solo en el servidor. Verifica que el plan de Vercel permita una ejecución por minuto.
 - `GENERATION_IMMEDIATE_WORKER=true` dispara el worker justo después de encolar; la cola y el cron siguen siendo responsables de la recuperación.
 - `SENTRY_DSN` activa trazas, errores y alertas (`generation.alert.stalled`, `generation.alert.failure_rate`, `generation.alert.budget`).
 - Correo de revisión opcional: `RESEND_API_KEY`, `REVIEW_EMAIL_FROM` (remitente verificado) y `REVIEW_EMAIL_APP_URL` (origen HTTPS). Cada usuario lo activa desde **Avisos**.
+- Proveedores (PD-03, WP-3.5): **Claude** para texto (`ANTHROPIC_API_KEY`, `ANTHROPIC_TEXT_MODEL`), **ElevenLabs** para voz (`ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL`, `ELEVENLABS_ALLOWED_VOICE_IDS`, `ELEVENLABS_DEFAULT_VOICE_ID`) y **Gemini** para imagen y video (`GEMINI_API_KEY`, `GEMINI_IMAGE_MODEL`, `GEMINI_VIDEO_MODEL`). Los modelos se definen por variable de entorno; un modelo de video sin configurar no se ofrece en la UI.
+- ElevenLabs solo locuta con voces de la lista autorizada. Agrega una voz clonada únicamente con el consentimiento firmado de su dueño.
+- Costos reales: Claude se calcula con los tokens que reporta la API. ElevenLabs y video usan la tarifa que configures (`ELEVENLABS_USD_PER_1K_CHARS`, `GEMINI_VIDEO_USD_PER_SECOND`); sin tarifa, el costo queda como estimado.
+- Un video que no termina dentro del límite de la tarea (180 s) falla **sin reintento automático**, porque la operación sigue cobrando en el proveedor. El error incluye el nombre de la operación para revisarla.
 - En Supabase Auth habilita la escritura de auditoría en Postgres para que los accesos se copien a `audit_logs`.
 
 ## Pruebas
