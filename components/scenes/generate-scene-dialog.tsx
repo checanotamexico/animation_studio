@@ -265,7 +265,7 @@ export function GenerateSceneDialog({
         <Button
           type="button"
           size="sm"
-          className="bg-[#FF6B2B] hover:bg-[#E85B1E] text-white"
+          className="bg-[#C84B14] hover:bg-[#B84312] text-white"
           disabled={disabled}
           title={
             disabled
@@ -281,20 +281,20 @@ export function GenerateSceneDialog({
       <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-[#FF6B2B]" />
+            <Sparkles className="h-5 w-5 text-[#B84312]" />
             Lanzar Generación IA · Escena #{scene.orderIndex}
           </DialogTitle>
           <DialogDescription>
-            Ejecución asíncrona en cola con adaptadores sustituibles (FR-015) y
+            Ejecución asíncrona en cola con adaptadores sustituibles y
             control de idempotencia. Puedes cerrar el navegador y la tarea
-            terminará en el servidor (NFR-005).
+            terminará en el servidor.
           </DialogDescription>
         </DialogHeader>
 
         {createdTaskId ? (
           <div className="space-y-4 py-3">
             <div className="flex items-start gap-3 rounded-lg border border-[#1E9E6A]/40 bg-[#1E9E6A]/10 p-4 text-sm text-[#126B47]">
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#1E9E6A]" />
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#126B47]" />
               <div className="space-y-1">
                 <p className="font-semibold">
                   Tarea encolada para procesamiento en segundo plano
@@ -373,7 +373,7 @@ export function GenerateSceneDialog({
               </div>
 
               <div className="space-y-2">
-                <Label>Proveedor IA (FR-015) *</Label>
+                <Label>Proveedor IA *</Label>
                 <Select
                   value={provider}
                   onValueChange={handleProviderChange}
@@ -420,7 +420,7 @@ export function GenerateSceneDialog({
               </div>
 
               <div className="space-y-2">
-                <Label>Plantilla de Prompt (FR-014 · opcional)</Label>
+                <Label>Plantilla de Prompt (opcional)</Label>
                 <Select
                   value={templateId}
                   onValueChange={handleTemplateChange}
@@ -451,7 +451,7 @@ export function GenerateSceneDialog({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-7 text-xs text-[#C84B14]"
+                  className="h-7 text-xs text-[#B84312]"
                   onClick={() => setPrompt(buildDefaultPrompt())}
                   disabled={isPending}
                 >
@@ -470,7 +470,7 @@ export function GenerateSceneDialog({
                 disabled={isPending}
               />
               <p className="text-[11px] text-muted-foreground">
-                Tip de QA (FR-017): incluye{" "}
+                Tip de QA: incluye{" "}
                 <code className="rounded bg-muted px-1 py-0.5 font-mono text-[#B84312]">
                   [SIMULATE_ERROR]
                 </code>{" "}

@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
-import { ShieldAlert, Users } from "lucide-react";
+import { Download, ShieldAlert, Users } from "lucide-react";
 import { MembersAdminClient } from "@/components/admin/members-admin-client";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   canManageMembers,
   getActiveWorkspaceContext,
+  ROLE_LABELS,
 } from "@/lib/auth/permissions";
 import { loadProfiles } from "@/lib/profiles";
 import { createClient } from "@/lib/supabase/server";
@@ -20,8 +21,8 @@ export default async function MembersAdminPage() {
       <Card>
         <CardContent className="flex items-start gap-3 p-6 text-sm text-amber-800">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-          Solo un <code className="font-mono">PRODUCER_ADMIN</code> puede
-          administrar los miembros del workspace.
+          Solo {ROLE_LABELS.PRODUCER_ADMIN} puede administrar los miembros del
+          workspace.
         </CardContent>
       </Card>
     );
@@ -74,7 +75,8 @@ export default async function MembersAdminPage() {
           <span className="font-medium text-foreground">
             {context.activeWorkspace.name}
           </span>
-          . El workspace siempre conserva al menos un PRODUCER_ADMIN activo.
+          . El workspace siempre conserva al menos una persona con rol{" "}
+          {ROLE_LABELS.PRODUCER_ADMIN} activa.
         </p>
       </div>
 
@@ -103,6 +105,25 @@ export default async function MembersAdminPage() {
             : null,
         }))}
       />
+
+      <Card>
+        <CardContent className="flex flex-col gap-3 p-6 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="font-semibold">Exportar datos del workspace</p>
+            <p className="text-xs text-muted-foreground">
+              Archivo JSON con proyectos, episodios, escenas, activos, tareas de IA,
+              revisiones, exportaciones, auditoría y la lista de archivos guardados.
+            </p>
+          </div>
+          <a
+            href="/api/admin/workspace-export"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-border bg-white px-3 text-xs font-semibold text-[#132238] hover:bg-secondary"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden />
+            Descargar JSON
+          </a>
+        </CardContent>
+      </Card>
     </div>
   );
 }

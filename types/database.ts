@@ -907,8 +907,8 @@ export type Database = {
           created_by: string | null;
           created_at: string;
         };
-        Insert: never;
-        Update: never;
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
         Relationships: [];
       };
       exports: {
@@ -1014,6 +1014,36 @@ export type Database = {
           },
         ];
       };
+      pilot_episode_inputs: {
+        Row: {
+          episode_id: string;
+          workspace_id: string;
+          person_hours: number | null;
+          panel_score: number | null;
+          notes: string | null;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      retention_purge_log: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          kind: RetentionKind;
+          entity_type: string;
+          entity_id: string;
+          object_path: string;
+          status: "PURGED" | "FAILED";
+          error: string | null;
+          created_at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
       profiles: {
         Row: {
           user_id: string;
@@ -1051,8 +1081,8 @@ export type Database = {
           created_at: string;
           updated_at: string;
         };
-        Insert: never;
-        Update: never;
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
         Relationships: [
           {
             foreignKeyName: "workspace_invitations_workspace_id_fkey";
@@ -1141,8 +1171,42 @@ export type Database = {
         ];
       };
     };
-    Views: Record<string, never>;
+    Views: {
+      pilot_episode_metrics: {
+        Row: PilotEpisodeMetricsRow;
+        Relationships: [];
+      };
+      pilot_scene_metrics: {
+        Row: PilotSceneMetricsRow;
+        Relationships: [];
+      };
+    };
     Functions: {
+      set_pilot_episode_inputs: {
+        Args: { p_episode_id: string; p_person_hours: number | null; p_panel_score: number | null; p_notes?: string | null };
+        Returns: undefined;
+      };
+      search_workspace: {
+        Args: { p_workspace_id: string; p_query: string; p_limit?: number };
+        Returns: SearchResultRow[];
+      };
+      retention_candidates: {
+        Args: { p_limit?: number };
+        Returns: { kind: RetentionKind; workspace_id: string; entity_type: string; entity_id: string; object_path: string }[];
+      };
+      record_retention_purge: {
+        Args: {
+          p_kind: RetentionKind;
+          p_workspace_id: string;
+          p_entity_type: string;
+          p_entity_id: string;
+          p_object_path: string;
+          p_ok: boolean;
+          p_error?: string | null;
+        };
+        Returns: undefined;
+      };
+      anonymize_member_profile: { Args: { p_workspace_id: string; p_user_id: string }; Returns: undefined };
       set_review_email_preference: { Args: { p_enabled: boolean }; Returns: undefined };
       claim_review_mail: { Args: Record<PropertyKey, never>; Returns: { notification_id: string; lease: string; email: string; scene_id: string; project_id: string }[] };
       finish_review_mail: { Args: { p_id: string; p_lease: string; p_retry: boolean }; Returns: undefined };
@@ -1342,3 +1406,69 @@ export type TablesInsert<T extends keyof Database["public"]["Tables"]> =
   Database["public"]["Tables"][T]["Insert"];
 export type TablesUpdate<T extends keyof Database["public"]["Tables"]> =
   Database["public"]["Tables"][T]["Update"];
+
+export type RetentionKind = "UNPROMOTED_OUTPUT" | "OBSOLETE_ASSET_FILE" | "UNAPPROVED_EXPORT_FILE";
+
+export type SearchResultRow = {
+  kind: "PROJECT" | "EPISODE" | "SCENE" | "ASSET";
+  id: string;
+  project_id: string;
+  episode_id: string | null;
+  title: string;
+  subtitle: string | null;
+  status: string;
+  rank: number;
+}
+
+export type PilotEpisodeMetricsRow = {
+  workspace_id: string;
+  project_id: string;
+  project_title: string;
+  episode_id: string;
+  episode_number: number;
+  episode_title: string;
+  episode_status: EpisodeStatus;
+  budget_usd: number | null;
+  created_at: string;
+  ai_cost_usd: number;
+  budget_used_pct: number | null;
+  person_hours: number | null;
+  master_approved_at: string | null;
+  business_days_to_master: number | null;
+  scenes_total: number;
+  scenes_approved: number;
+  approved_takes: number;
+  attempts_per_approved_take: number | null;
+  first_pass_scenes: number;
+  first_pass_pct: number | null;
+  total_tasks: number;
+  failed_tasks: number;
+  failed_pct: number | null;
+  open_critical: number;
+  provenance_items: number;
+  provenance_ok: number;
+  provenance_pct: number | null;
+  panel_score: number | null;
+  pilot_notes: string | null;
+  new_video_seconds: number;
+}
+
+export type PilotSceneMetricsRow = {
+  workspace_id: string;
+  project_id: string;
+  episode_id: string;
+  scene_id: string;
+  order_index: number;
+  scene_status: SceneStatus;
+  approved_task_id: string | null;
+  attempts: number;
+  failed_attempts: number;
+  approved_type_attempts: number;
+  cost_usd: number;
+  changes_requested: number;
+  defects: number;
+  open_critical: number;
+  first_pass: boolean;
+  last_approved_at: string | null;
+  cycle_hours: number | null;
+}

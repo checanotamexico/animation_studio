@@ -90,14 +90,14 @@ export function QualityGatesCard({
             <CardTitle className="flex items-center gap-2 text-sm">
               <ShieldCheck
                 className={`h-4 w-4 ${
-                  gates.allPassed ? "text-[#1E9E6A]" : "text-[#FF6B2B]"
+                  gates.allPassed ? "text-[#126B47]" : "text-[#B84312]"
                 }`}
               />
-              Puertas de Calidad del Episodio (FR-022 / AC-08)
+              Puertas de Calidad del Episodio
             </CardTitle>
             <CardDescription className="text-xs">
-              Semáforo automático que bloquea la aprobación del episodio en UI,
-              Server Actions y PostgreSQL hasta cumplir los 4 controles.
+              Semáforo automático: el episodio no se puede aprobar hasta cumplir
+              los 4 controles.
             </CardDescription>
           </div>
 
@@ -136,7 +136,7 @@ export function QualityGatesCard({
                 disabled={!gates.allPassed || !canApproveEpisode || isPending}
                 title={
                   !canApproveEpisode
-                    ? "Solo CREATIVE_DIRECTOR o PRODUCER_ADMIN pueden aprobar episodios"
+                    ? "Solo Creative Director o Producer Admin pueden aprobar episodios"
                     : !gates.allPassed
                       ? "Completa los 4 controles de calidad antes de aprobar el episodio"
                       : "Aprobar episodio para exportación"
@@ -181,7 +181,7 @@ export function QualityGatesCard({
           >
             <div className="flex items-center gap-2 font-semibold">
               {gates.hasApprovedScript ? (
-                <CheckCircle2 className="h-4 w-4 text-[#1E9E6A] shrink-0" />
+                <CheckCircle2 className="h-4 w-4 text-[#126B47] shrink-0" />
               ) : (
                 <XCircle className="h-4 w-4 text-red-600 shrink-0" />
               )}
@@ -204,7 +204,7 @@ export function QualityGatesCard({
           >
             <div className="flex items-center gap-2 font-semibold">
               {gates.allScenesApproved ? (
-                <CheckCircle2 className="h-4 w-4 text-[#1E9E6A] shrink-0" />
+                <CheckCircle2 className="h-4 w-4 text-[#126B47] shrink-0" />
               ) : (
                 <XCircle className="h-4 w-4 text-red-600 shrink-0" />
               )}
@@ -221,7 +221,7 @@ export function QualityGatesCard({
                   <Link
                     key={sc.id}
                     href={`/dashboard/projects/${projectId}/review/scenes/${sc.id}`}
-                    className="rounded border border-border bg-background/80 px-1.5 py-0.5 font-mono text-[10px] text-[#C84B14] hover:border-primary"
+                    className="rounded border border-border bg-background/80 px-1.5 py-0.5 font-mono text-[10px] text-[#B84312] hover:border-primary"
                   >
                     Revisar #{sc.orderIndex}
                   </Link>
@@ -240,7 +240,7 @@ export function QualityGatesCard({
           >
             <div className="flex items-center gap-2 font-semibold">
               {gates.allLinkedAssetsApproved ? (
-                <CheckCircle2 className="h-4 w-4 text-[#1E9E6A] shrink-0" />
+                <CheckCircle2 className="h-4 w-4 text-[#126B47] shrink-0" />
               ) : (
                 <XCircle className="h-4 w-4 text-red-600 shrink-0" />
               )}
@@ -276,7 +276,7 @@ export function QualityGatesCard({
           >
             <div className="flex items-center gap-2 font-semibold">
               {gates.zeroCriticalDefects ? (
-                <CheckCircle2 className="h-4 w-4 text-[#1E9E6A] shrink-0" />
+                <CheckCircle2 className="h-4 w-4 text-[#126B47] shrink-0" />
               ) : (
                 <AlertOctagon className="h-4 w-4 text-red-600 shrink-0" />
               )}

@@ -52,7 +52,7 @@ export function CreateEpisodeDialog({
           disabled={disabled}
           title={
             disabled
-              ? "Requiere rol PRODUCER_ADMIN, CREATIVE_DIRECTOR o WRITER"
+              ? "Requiere rol Producer Admin, Creative Director o Writer"
               : undefined
           }
         >
@@ -65,9 +65,8 @@ export function CreateEpisodeDialog({
         <DialogHeader>
           <DialogTitle>Crear Episodio y Brief Creativo</DialogTitle>
           <DialogDescription>
-            Define los metadatos de producción y el brief creativo (FR-004,
-            FR-006). El episodio iniciará en estado{" "}
-            <code className="font-mono text-foreground">DRAFT</code>.
+            Define los metadatos de producción y el brief creativo. El
+            episodio iniciará como borrador.
           </DialogDescription>
         </DialogHeader>
 
@@ -139,8 +138,8 @@ export function CreateEpisodeDialog({
 
           <div className="space-y-4 rounded-lg border border-border bg-background/50 p-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#C84B14]">
-                Brief Creativo (FR-006)
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#B84312]">
+                Brief Creativo
               </p>
               <p className="text-xs text-muted-foreground">
                 Guía narrativa y operativa para guionistas, diseñadores y

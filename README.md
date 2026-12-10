@@ -103,6 +103,27 @@ Para probar la administración de miembros, entra como `productor@studio.test` y
 - Un video que no termina dentro del límite de la tarea (180 s) falla **sin reintento automático**, porque la operación sigue cobrando en el proveedor. El error incluye el nombre de la operación para revisarla.
 - En Supabase Auth habilita la escritura de auditoría en Postgres para que los accesos se copien a `audit_logs`.
 
+## Calidad, operación y Go/No-Go del piloto (S5)
+
+- **Reporte del piloto** (`/dashboard/pilot`):
+  - métricas PD-07 por episodio (M1–M9 y segundos de video nuevos) y detalle por escena;
+  - decisión Go / Revisar / No-Go sobre los episodios con master aprobado;
+  - exportación CSV.
+  - Producer Admin y Creative Director capturan M2 (horas-persona) y M9 (panel).
+  - Los datos salen de las vistas `pilot_episode_metrics` y `pilot_scene_metrics` (con `security_invoker`, respetan la RLS).
+- **Auditoría** (`/dashboard/admin/audit`): filtros por acción, entidad, usuario y fechas, con CSV.
+- **Búsqueda global**: caja en la cabecera y página `/dashboard/search`. Texto completo en español (`search_workspace`, índices GIN); respeta la RLS.
+- **Filtros por estado** en las listas de proyectos y de episodios.
+- **Retención PD-06**:
+  - `studio-retention-daily` (Supabase Cron) llama a `/api/ops/retention`;
+  - sin `RETENTION_PURGE_ENABLED=true` solo hace un simulacro.
+- **Portabilidad y privacidad**:
+  - exportación JSON del workspace (**Miembros → Exportar datos**);
+  - anonimización de cuentas suspendidas.
+- **Accesibilidad**: las pruebas E2E ejecutan axe (WCAG 2.1 A/AA) en las pantallas principales y fallan ante violaciones serias o críticas.
+
+Operación, respaldos, rotación de secretos y restauración: [docs/OPERACION.md](docs/OPERACION.md).
+
 ## Pruebas
 
 | Capa | Comando | Ubicación |

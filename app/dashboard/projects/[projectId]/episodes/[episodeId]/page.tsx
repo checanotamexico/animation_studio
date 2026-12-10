@@ -274,7 +274,7 @@ export default async function EpisodeDetailPage({
             {project.title}
           </Link>
           <ChevronRight className="h-3.5 w-3.5" />
-          <span className="text-[#C84B14]">Episodio #{episode.number}</span>
+          <span className="text-[#B84312]">Episodio #{episode.number}</span>
         </div>
 
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
@@ -401,8 +401,8 @@ export default async function EpisodeDetailPage({
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm">
-              <Sparkles className="h-4 w-4 text-[#FF6B2B]" />
-              Brief Creativo del Episodio (FR-006)
+              <Sparkles className="h-4 w-4 text-[#B84312]" />
+              Brief Creativo del Episodio
             </CardTitle>
             <CardDescription className="text-xs">
               Referencia de alineación para guion, desglose y dirección de arte.

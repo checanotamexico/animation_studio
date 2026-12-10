@@ -29,7 +29,7 @@ export default async function ProvidersAdminPage() {
       <Card>
         <CardContent className="flex items-start gap-3 p-6 text-sm text-amber-800">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-          Solo un <code className="font-mono">PRODUCER_ADMIN</code> puede ver la
+          Solo Producer Admin puede ver la
           configuración de proveedores.
         </CardContent>
       </Card>

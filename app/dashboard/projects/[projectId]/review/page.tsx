@@ -43,7 +43,7 @@ export default async function ProjectReviewInboxPage({
           <ChevronRight className="h-3.5 w-3.5" />
           <span className="text-foreground">{project.title}</span>
           <ChevronRight className="h-3.5 w-3.5" />
-          <span className="text-[#C84B14]">Revisión QA</span>
+          <span className="text-[#B84312]">Revisión QA</span>
         </div>
 
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -53,7 +53,7 @@ export default async function ProjectReviewInboxPage({
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Escenas pendientes de aprobación, activos en revisión y defectos
-              críticos bloqueantes (FR-020, FR-021, FR-022).
+              críticos bloqueantes.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

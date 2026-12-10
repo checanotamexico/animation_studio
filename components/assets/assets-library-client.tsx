@@ -459,7 +459,7 @@ export function AssetsLibraryClient({
 
                       <CardContent className="space-y-3 text-xs">
                         <div className="space-y-2 rounded-lg border border-border bg-background/50 p-3">
-                          <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-[#C84B14]">
+                          <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-[#B84312]">
                             <Palette className="h-3.5 w-3.5" />
                             Identidad Visual Bloqueada
                           </p>

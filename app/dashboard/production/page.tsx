@@ -29,16 +29,15 @@ export default async function WorkspaceProductionPage() {
     <div className="space-y-8">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <p className="text-xs font-mono uppercase tracking-wider text-[#C84B14]">
+          <p className="text-xs font-mono uppercase tracking-wider text-[#B84312]">
             Motor Asíncrono IA · Fase 3
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight">
             Producción · {context.activeWorkspace.name}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Monitor global de la cola de generación, costos por proveedor
-            (FR-019), reintentos trazables (FR-017) y plantillas de prompts
-            (FR-014).
+            Monitor global de la cola de generación, costos por proveedor,
+            reintentos trazables y plantillas de prompts.
           </p>
         </div>
 

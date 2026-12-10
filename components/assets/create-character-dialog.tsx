@@ -81,7 +81,7 @@ export function CreateCharacterDialog({
           <DialogTitle>
             {character
               ? `Editar ${character.name} (v${character.version_number} → v${character.version_number + 1})`
-              : "Nueva Ficha de Personaje (FR-009)"}
+              : "Nueva Ficha de Personaje"}
           </DialogTitle>
           <DialogDescription>
             {character
@@ -118,7 +118,7 @@ export function CreateCharacterDialog({
           </div>
 
           <div className="space-y-3 rounded-lg border border-border bg-background/50 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#C84B14]">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#B84312]">
               Rasgos Bloqueados (locked_traits)
             </p>
 

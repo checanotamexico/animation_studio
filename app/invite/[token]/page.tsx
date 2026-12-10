@@ -61,7 +61,7 @@ export default async function InvitePage({
       <Card className="relative z-10 w-full max-w-md">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <MailCheck className="h-5 w-5 text-[#C84B14]" />
+            <MailCheck className="h-5 w-5 text-[#B84312]" />
             Invitación al estudio
           </CardTitle>
           <CardDescription>

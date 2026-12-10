@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/card";
 import {
   canManageProjects,
+  ROLE_LABELS,
   getActiveWorkspaceContext,
 } from "@/lib/auth/permissions";
 import { PROJECT_STATUS_LABELS } from "@/lib/domain/lifecycle";
@@ -51,7 +52,17 @@ function statusBadgeVariant(status: ProjectStatus) {
   }
 }
 
-export default async function ProjectsPage() {
+const PROJECT_STATUSES = Object.keys(PROJECT_STATUS_LABELS) as ProjectStatus[];
+
+export default async function ProjectsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string }>;
+}) {
+  const { status: statusParam } = await searchParams;
+  const statusFilter = PROJECT_STATUSES.includes(statusParam as ProjectStatus)
+    ? (statusParam as ProjectStatus)
+    : null;
   const context = await getActiveWorkspaceContext();
   if (!context) {
     redirect("/onboarding");
@@ -75,7 +86,10 @@ export default async function ProjectsPage() {
       .limit(8),
   ]);
 
-  const projects = projectsResult.data ?? [];
+  const allProjects = projectsResult.data ?? [];
+  const projects = statusFilter
+    ? allProjects.filter((project) => project.status === statusFilter)
+    : allProjects;
   const projectAudits = auditResult.data ?? [];
   const auditProfiles = await loadProfiles(
     supabase,
@@ -106,10 +120,9 @@ export default async function ProjectsPage() {
         <div className="flex items-start gap-3 rounded-lg border border-[#FF6B2B]/35 bg-[#FF6B2B]/10 p-4 text-sm text-[#9A3412]">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
-            Tu rol actual es <code className="font-mono">{context.role}</code>.
-            Solo los usuarios con rol{" "}
-            <code className="font-mono">PRODUCER_ADMIN</code> pueden crear
-            proyectos o cambiar su estado (validado en Server Actions y RLS).
+            Tu rol actual es {ROLE_LABELS[context.role]}. Solo{" "}
+            {ROLE_LABELS.PRODUCER_ADMIN} puede crear proyectos o cambiar su
+            estado.
           </div>
         </div>
       )}
@@ -118,8 +131,28 @@ export default async function ProjectsPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">
-            Catálogo de Proyectos ({projects.length})
+            Catálogo de proyectos ({projects.length}
+            {statusFilter ? ` de ${allProjects.length}` : ""})
           </CardTitle>
+          <nav aria-label="Filtrar por estado" className="flex flex-wrap gap-2 pt-2 text-xs">
+            <Link
+              href="/dashboard/projects"
+              aria-current={statusFilter ? undefined : "page"}
+              className={`rounded-full border px-3 py-1 ${statusFilter ? "border-border bg-white" : "border-[#132238] bg-[#132238] text-white"}`}
+            >
+              Todos
+            </Link>
+            {PROJECT_STATUSES.map((status) => (
+              <Link
+                key={status}
+                href={`/dashboard/projects?status=${status}`}
+                aria-current={statusFilter === status ? "page" : undefined}
+                className={`rounded-full border px-3 py-1 ${statusFilter === status ? "border-[#132238] bg-[#132238] text-white" : "border-border bg-white"}`}
+              >
+                {PROJECT_STATUS_LABELS[status]}
+              </Link>
+            ))}
+          </nav>
           <CardDescription>
             Ciclo de vida: Borrador → Activo ⇄ En pausa → Cerrado → Archivado.
             Solo se ofrecen las transiciones válidas.
@@ -135,8 +168,8 @@ export default async function ProjectsPage() {
                 Todavía no hay proyectos en este workspace
               </p>
               <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-                Crea tu primer proyecto para validar la escritura protegida por
-                RBAC, RLS y el registro automático en audit_logs.
+                Crea tu primer proyecto para empezar. Cada cambio queda
+                registrado en la auditoría.
               </p>
             </div>
           ) : (
@@ -296,8 +329,7 @@ export default async function ProjectsPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">
-            Auditoría de Proyectos (
-            <code className="font-mono text-sm">audit_logs</code>)
+            Auditoría de proyectos
           </CardTitle>
           <CardDescription>
             Verificación en vivo de las últimas operaciones sobre proyectos.

@@ -167,7 +167,7 @@ export function SceneBreakdownTab({
             <span className="font-mono font-semibold">{scenes.length}</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <Clock className="h-4 w-4 text-[#FF6B2B]" />
+            <Clock className="h-4 w-4 text-[#B84312]" />
             <span className="text-muted-foreground">Duración acumulada:</span>
             <span className="font-mono font-semibold">
               {formatDuration(totalScenesDuration)}
@@ -541,7 +541,7 @@ function SceneCard({
               <Link
                 href={`/dashboard/projects/${projectId}/review/scenes/${scene.id}`}
               >
-                <CheckCircle2 className="h-3.5 w-3.5 text-[#1E9E6A]" />
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#126B47]" />
                 Revisar
               </Link>
             </Button>
@@ -721,9 +721,9 @@ function SceneCard({
         <div className="space-y-3 rounded-lg border border-border bg-background/40 p-4">
           <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
             <div className="flex items-center gap-2">
-              <Link2 className="h-4 w-4 text-[#FF6B2B]" />
+              <Link2 className="h-4 w-4 text-[#B84312]" />
               <h4 className="text-xs font-semibold uppercase tracking-wider text-foreground">
-                Activos Fijados en Escena (FR-012)
+                Activos Fijados en Escena
               </h4>
               <Badge variant="outline" className="font-mono text-[10px]">
                 {scene.linkedAssets.length}

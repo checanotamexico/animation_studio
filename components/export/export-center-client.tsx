@@ -344,11 +344,11 @@ export function ExportCenterClient({
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Trazabilidad AC-09
+              Trazabilidad
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-sm font-semibold text-[#C84B14]">
+            <p className="text-sm font-semibold text-[#B84312]">
               Master MP4 + paquete de producción
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -382,7 +382,7 @@ export function ExportCenterClient({
             Solo los episodios en estado{" "}
             <code className="font-mono">APPROVED</code> o{" "}
             <code className="font-mono">EXPORTED</code> pueden ensamblarse y
-            exportarse (FR-022 / AC-08).
+            exportarse.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -483,7 +483,7 @@ export function ExportCenterClient({
                 <div className="flex flex-col justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-800 sm:flex-row sm:items-center">
                   <div>
                     <p className="font-semibold">
-                      Episodio bloqueado por Puertas de Calidad (FR-022)
+                      Episodio bloqueado por Puertas de Calidad
                     </p>
                     <p className="mt-0.5 text-amber-800/85">
                       Estado actual:{" "}
@@ -605,7 +605,7 @@ export function ExportCenterClient({
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Send className="h-4 w-4 text-emerald-400" />
-                3. Configurador de Exportación (FR-023)
+                3. Configurador de Exportación
               </CardTitle>
               <CardDescription>
                 Define el preset de entrega y completa la verificación humana de
@@ -616,9 +616,7 @@ export function ExportCenterClient({
             <CardContent>
               {!canExport && (
                 <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800">
-                  Solo los roles <code className="font-mono">EDITOR</code>,{" "}
-                  <code className="font-mono">CREATIVE_DIRECTOR</code> y{" "}
-                  <code className="font-mono">PRODUCER_ADMIN</code> pueden
+                  Solo Editor, Creative Director y Producer Admin pueden
                   ensamblar exportaciones.
                 </div>
               )}
@@ -651,7 +649,7 @@ export function ExportCenterClient({
                 </div>
 
                 <div className="space-y-1.5 rounded-lg border border-border bg-background/50 p-3 text-[11px] text-muted-foreground">
-                  <p className="font-semibold uppercase tracking-wider text-[10px] text-[#C84B14]">Entregables (PD-05)</p>
+                  <p className="font-semibold uppercase tracking-wider text-[10px] text-[#B84312]">Entregables (PD-05)</p>
                   {[MASTER_16_9, VERTICAL_9_16, PRODUCTION_BUNDLE].map((p) => (
                     <p key={p.id}>
                       <span className="font-medium text-foreground">{p.label}</span> · {p.description}
@@ -1009,7 +1007,7 @@ export function ExportCenterClient({
           <DialogHeader>
             <DialogTitle>Exportación v{inspectExport?.exportRow.version_number}</DialogTitle>
             <DialogDescription>
-              Validación técnica, lista de verificación y trazabilidad (AC-09, §18).
+              Validación técnica, lista de verificación y trazabilidad.
             </DialogDescription>
           </DialogHeader>
 
@@ -1032,7 +1030,7 @@ export function ExportCenterClient({
                     SHA-256: {inspectExport.exportRow.checksum_sha256}
                   </p>
                 )}
-                <pre className="max-h-[360px] overflow-auto rounded-lg border border-border bg-background p-4 font-mono text-[11px] leading-relaxed text-[#C84B14]">
+                <pre className="max-h-[360px] overflow-auto rounded-lg border border-border bg-background p-4 font-mono text-[11px] leading-relaxed text-[#B84312]">
                   {JSON.stringify(
                     {
                       technical_metadata: inspectExport.exportRow.technical_metadata,

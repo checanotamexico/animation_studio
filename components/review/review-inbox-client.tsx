@@ -106,7 +106,7 @@ export function ReviewInboxClient({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold text-[#FF6B2B]">
+            <p className="text-2xl font-bold text-[#B84312]">
               {inReviewScenesCount}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -138,11 +138,11 @@ export function ReviewInboxClient({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold text-[#FF6B2B]">
+            <p className="text-2xl font-bold text-[#B84312]">
               {data.inReviewAssets.length}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Pendientes de aprobación FR-011
+              Pendientes de aprobación
             </p>
           </CardContent>
         </Card>
@@ -160,7 +160,7 @@ export function ReviewInboxClient({
               className={`h-4 w-4 ${
                 data.openCriticalTotal > 0
                   ? "text-red-600"
-                  : "text-[#1E9E6A]"
+                  : "text-[#126B47]"
               }`}
             />
           </CardHeader>
@@ -169,13 +169,13 @@ export function ReviewInboxClient({
               className={`text-2xl font-bold ${
                 data.openCriticalTotal > 0
                   ? "text-red-600"
-                  : "text-[#1E9E6A]"
+                  : "text-[#126B47]"
               }`}
             >
               {data.openCriticalTotal}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Defectos críticos abiertos (FR-022)
+              Defectos críticos abiertos
             </p>
           </CardContent>
         </Card>
@@ -280,7 +280,7 @@ export function ReviewInboxClient({
           {filteredScenes.length === 0 ? (
             <Card>
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
-                <CheckCircle2 className="mb-3 h-8 w-8 text-[#1E9E6A]" />
+                <CheckCircle2 className="mb-3 h-8 w-8 text-[#126B47]" />
                 <p className="text-sm font-medium">
                   No hay escenas que coincidan con este filtro
                 </p>
@@ -334,7 +334,7 @@ export function ReviewInboxClient({
 
                     <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
                       <span className="inline-flex items-center gap-1">
-                        <Sparkles className="h-3.5 w-3.5 text-[#FF6B2B]" />
+                        <Sparkles className="h-3.5 w-3.5 text-[#B84312]" />
                         {item.completedTasksCount} salida(s) completada(s) /{" "}
                         {item.totalTasksCount} intento(s)
                       </span>

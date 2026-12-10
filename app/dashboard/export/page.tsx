@@ -28,7 +28,7 @@ export default async function WorkspaceExportCenterPage() {
     <div className="space-y-8">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <p className="text-xs font-mono uppercase tracking-wider text-[#C84B14]">
+          <p className="text-xs font-mono uppercase tracking-wider text-[#B84312]">
             Ensamble y Entrega Master · Fase 5
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight">
@@ -37,7 +37,7 @@ export default async function WorkspaceExportCenterPage() {
           <p className="mt-1 text-sm text-muted-foreground">
             Ensambla el master de los episodios aprobados con FFmpeg (o registra
             uno terminado en Clipchamp), valídalo con ffprobe, apruébalo y
-            descárgalo con trazabilidad completa (FR-023, FR-028, AC-09).
+            descárgalo con trazabilidad completa.
           </p>
         </div>
 

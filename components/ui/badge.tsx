@@ -16,7 +16,7 @@ const badgeVariants = cva(
         success:
           "border-[#1E9E6A]/35 bg-[#1E9E6A]/12 text-[#126B47]",
         warning:
-          "border-[#FF6B2B]/35 bg-[#FF6B2B]/12 text-[#B84312]",
+          "border-[#FF6B2B]/35 bg-[#FF6B2B]/12 text-[#9A3412]",
         destructive:
           "border-red-600/30 bg-red-600/10 text-red-700",
       },
