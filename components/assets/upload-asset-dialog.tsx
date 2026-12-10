@@ -27,9 +27,20 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  DirectUploadField,
+  RealPersonConsentFields,
+} from "@/components/uploads/direct-upload-field";
+import {
+  ASSET_TYPE_LABELS,
   LICENSE_ORIGIN_LABELS,
   type LicenseOrigin,
 } from "@/lib/domain/metadata";
+import {
+  acceptForAssetType,
+  describeAllowedFiles,
+  UPLOADABLE_ASSET_TYPES,
+} from "@/lib/domain/media";
+import type { AssetType } from "@/types/database";
 
 const INITIAL_STATE: AssetActionState = {};
 
@@ -44,7 +55,9 @@ export function UploadAssetDialog({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [assetType, setAssetType] = useState<string>("CHARACTER");
+  const [assetType, setAssetType] = useState<AssetType>("CHARACTER");
+  const [assetGroupId, setAssetGroupId] = useState<string | null>(null);
+  const [formKey, setFormKey] = useState(0);
   const [characterId, setCharacterId] = useState<string>("none");
   const [origin, setOrigin] = useState<LicenseOrigin>("ORIGINAL_STUDIO");
   const [state, formAction, isPending] = useActionState(
@@ -57,6 +70,8 @@ export function UploadAssetDialog({
     if (state.success) {
       formRef.current?.reset();
       setCharacterId("none");
+      setAssetGroupId(null);
+      setFormKey((k) => k + 1);
       setOpen(false);
       router.refresh();
     }
@@ -98,8 +113,9 @@ export function UploadAssetDialog({
           </div>
         )}
 
-        <form ref={formRef} action={formAction} className="space-y-4">
+        <form key={formKey} ref={formRef} action={formAction} className="space-y-4">
           <input type="hidden" name="projectId" value={projectId} />
+          <input type="hidden" name="assetGroupId" value={assetGroupId ?? ""} />
           <input type="hidden" name="type" value={assetType} />
           <input type="hidden" name="characterId" value={characterId} />
           <input type="hidden" name="origin" value={origin} />
@@ -122,17 +138,21 @@ export function UploadAssetDialog({
               <Label>Tipo de activo *</Label>
               <Select
                 value={assetType}
-                onValueChange={setAssetType}
+                onValueChange={(v) => {
+                  setAssetType(v as AssetType);
+                  setAssetGroupId(null);
+                }}
                 disabled={isPending}
               >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="CHARACTER">Personaje (CHARACTER)</SelectItem>
-                  <SelectItem value="SET">Escenario / Set (SET)</SelectItem>
-                  <SelectItem value="PROP">Prop / Objeto (PROP)</SelectItem>
-                  <SelectItem value="AUDIO">Audio / Voz (AUDIO)</SelectItem>
+                  {UPLOADABLE_ASSET_TYPES.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {ASSET_TYPE_LABELS[t]}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -161,20 +181,19 @@ export function UploadAssetDialog({
             </div>
           )}
 
-          <div className="space-y-2">
-            <Label htmlFor="asset-file">
-              Archivo de referencia (PNG, JPEG, WEBP, WAV o MP3 · máx. 25 MB) *
-            </Label>
-            <Input
-              id="asset-file"
-              name="file"
-              type="file"
-              accept="image/png,image/jpeg,image/webp,audio/wav,audio/mpeg,.png,.jpg,.jpeg,.webp,.wav,.mp3"
-              required
-              disabled={isPending}
-              className="cursor-pointer file:mr-3 file:rounded file:bg-secondary file:px-2.5 file:py-1 file:text-xs file:text-foreground"
-            />
-          </div>
+          <DirectUploadField
+            key={assetType}
+            id="asset-file"
+            label="Archivo *"
+            hint={describeAllowedFiles(assetType)}
+            projectId={projectId}
+            assetType={assetType}
+            assetGroupId={assetGroupId}
+            accept={acceptForAssetType(assetType)}
+            required
+            disabled={isPending}
+            onUploaded={(f) => setAssetGroupId(f.assetGroupId)}
+          />
 
           {/* Provenance & License (FR-013) */}
           <div className="space-y-3 rounded-lg border border-border bg-background/50 p-4">
@@ -246,6 +265,15 @@ export function UploadAssetDialog({
                 />
               </div>
             </div>
+
+            <RealPersonConsentFields
+              key={`consent-${assetType}`}
+              idPrefix="asset"
+              projectId={projectId}
+              assetGroupId={assetGroupId}
+              disabled={isPending}
+              onUploaded={(f) => setAssetGroupId(f.assetGroupId)}
+            />
 
             <label className="flex items-start gap-2.5 rounded-md border border-border/70 bg-background/70 p-3 text-xs cursor-pointer">
               <input

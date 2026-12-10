@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -11,8 +11,10 @@ import {
   Download,
   FileJson,
   Film,
-  Image as ImageIcon,
   Layers,
+  PackageOpen,
+  PlayCircle,
+  XCircle,
   Loader2,
   Lock,
   Send,
@@ -22,7 +24,12 @@ import {
 import {
   approveExportMasterAction,
   createEpisodeExportAction,
+  exportEditPackageAction,
+  getExportPreviewUrlAction,
+  registerExternalMasterAction,
+  requestExportUploadAction,
 } from "@/app/actions/exports";
+import { DirectUploadField } from "@/components/uploads/direct-upload-field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -51,15 +58,68 @@ import {
 import { formatDuration, parseLicenseInfo } from "@/lib/domain/metadata";
 import {
   EXPORT_DESTINATION_LABELS,
-  EXPORT_PRESETS,
+  EXPORT_FILE_LABELS,
+  getExportPreset,
+  MASTER_16_9,
+  PRODUCTION_BUNDLE,
+  VERTICAL_9_16,
   type ExportDestinationId,
-  type ExportPresetId,
 } from "@/lib/export/presets";
+import type { ValidationCheck } from "@/lib/media/validation";
 import type {
   ExportCenterData,
   ExportRecordView,
 } from "@/lib/export/queries";
-import type { ExportStatus } from "@/types/database";
+import type { ExportStatus, Json } from "@/types/database";
+
+const EXPORT_STATUS_LABELS: Record<ExportStatus, string> = {
+  PENDING: "En cola",
+  PROCESSING: "Ensamblando",
+  VALIDATING: "Lista para aprobar",
+  APPROVED: "Aprobada",
+  FAILED: "Fallida",
+};
+
+interface ValidationView {
+  passed?: boolean;
+  checked_at?: string;
+  master?: { checks: ValidationCheck[] };
+  vertical?: { checks: ValidationCheck[] };
+  deliverables?: ValidationCheck[];
+  checklist?: { checks: ValidationCheck[] };
+}
+
+function readValidation(value: Json): ValidationView {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as ValidationView) : {};
+}
+
+function readFiles(metadata: Json): Record<string, string> {
+  const files = (metadata as { files?: Record<string, string> } | null)?.files;
+  return files && typeof files === "object" ? files : {};
+}
+
+function CheckList({ title, checks }: { title: string; checks: ValidationCheck[] }) {
+  if (checks.length === 0) return null;
+  return (
+    <div className="space-y-1">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</p>
+      <ul className="space-y-0.5">
+        {checks.map((c) => (
+          <li key={c.id} className="flex items-start gap-1.5 text-[11px]">
+            {c.passed ? (
+              <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-emerald-400" />
+            ) : (
+              <XCircle className="mt-0.5 h-3 w-3 shrink-0 text-red-400" />
+            )}
+            <span className={c.passed ? "text-muted-foreground" : "text-red-200"}>
+              {c.label} — <span className="font-mono">{c.detail}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 function exportStatusVariant(status: ExportStatus) {
   switch (status) {
@@ -94,13 +154,13 @@ export function ExportCenterClient({
   const [selectedEpisodeId, setSelectedEpisodeId] = useState<string | null>(
     initialSelectedEpisode,
   );
-  const [preset, setPreset] = useState<ExportPresetId>("MASTER_1080P_MP4");
-  const [destination, setDestination] =
-    useState<ExportDestinationId>("INTERNAL_MASTER");
+  const [mode, setMode] = useState<"IN_APP" | "EXTERNAL">("IN_APP");
+  const [destination, setDestination] = useState<ExportDestinationId>("YOUTUBE");
+  const [externalFiles, setExternalFiles] = useState<{ master?: string; srt?: string; vtt?: string }>({});
+  const [uploadKey, setUploadKey] = useState(0);
+  const [failedChecklist, setFailedChecklist] = useState<ValidationCheck[] | null>(null);
   const [rightsConfirmed, setRightsConfirmed] = useState<boolean>(false);
   const [noCloningConfirmed, setNoCloningConfirmed] = useState<boolean>(false);
-  const [approveImmediately, setApproveImmediately] =
-    useState<boolean>(canApproveMaster);
   const [notes, setNotes] = useState<string>("");
   const [feedback, setFeedback] = useState<{
     type: "error" | "success";
@@ -110,6 +170,7 @@ export function ExportCenterClient({
   const [inspectExport, setInspectExport] = useState<ExportRecordView | null>(
     null,
   );
+  const [preview, setPreview] = useState<{ url: string; label: string; isVideo: boolean } | null>(null);
 
   const selectedEpisode =
     data.episodes.find((e) => e.episode.id === selectedEpisodeId) ?? null;
@@ -117,12 +178,62 @@ export function ExportCenterClient({
   const exportableEpisodes = data.episodes.filter((e) => e.isExportable);
   const blockedEpisodes = data.episodes.filter((e) => !e.isExportable);
 
-  function handlePresetSelect(nextPreset: ExportPresetId) {
-    setPreset(nextPreset);
-    const def = EXPORT_PRESETS.find((p) => p.id === nextPreset);
-    if (def) {
-      setDestination(def.defaultDestination);
-    }
+  // Mientras haya ensambles en curso, refresca la lista cada 5 s.
+  const hasRunning = data.exports.some(
+    (e) => e.exportRow.status === "PENDING" || e.exportRow.status === "PROCESSING",
+  );
+  useEffect(() => {
+    if (!hasRunning) return;
+    const timer = setInterval(() => router.refresh(), 5000);
+    return () => clearInterval(timer);
+  }, [hasRunning, router]);
+
+  function uploadTicketFor(kind: "master" | "srt" | "vtt") {
+    return async (file: { filename: string; size: number }) => {
+      if (!selectedEpisode) return { error: "Selecciona un episodio." };
+      return requestExportUploadAction({
+        projectId: selectedEpisode.projectId,
+        episodeId: selectedEpisode.episode.id,
+        kind,
+        filename: file.filename,
+        size: file.size,
+      });
+    };
+  }
+
+  function handleEditPackage() {
+    if (!selectedEpisode) return;
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await exportEditPackageAction({
+        projectId: selectedEpisode.projectId,
+        episodeId: selectedEpisode.episode.id,
+      });
+      if (res.error || !res.url) {
+        setFeedback({ type: "error", message: res.error ?? "No se pudo generar el paquete de edición." });
+        return;
+      }
+      window.location.href = res.url;
+      setFeedback({
+        type: "success",
+        message: "Paquete de edición descargado. Termina el episodio en Clipchamp y súbelo como master externo.",
+      });
+    });
+  }
+
+  function handlePreview(item: ExportRecordView, file: string) {
+    startTransition(async () => {
+      const res = await getExportPreviewUrlAction({
+        projectId: item.exportRow.project_id,
+        exportId: item.exportRow.id,
+        file,
+      });
+      if (res.error || !res.url) {
+        setFeedback({ type: "error", message: res.error ?? "No se pudo abrir la vista previa." });
+        return;
+      }
+      setPreview({ url: res.url, label: EXPORT_FILE_LABELS[file] ?? file, isVideo: file === "master" || file === "vertical" });
+    });
   }
 
   function handleAssembleExport(e: React.FormEvent) {
@@ -130,30 +241,42 @@ export function ExportCenterClient({
     if (!selectedEpisode) return;
     setFeedback(null);
 
+    setFailedChecklist(null);
+
     startTransition(async () => {
-      const res = await createEpisodeExportAction({
+      const common = {
         projectId: selectedEpisode.projectId,
         episodeId: selectedEpisode.episode.id,
-        preset,
         destination,
         rightsConfirmed,
         noCloningConfirmed,
-        approveImmediately: canApproveMaster ? approveImmediately : false,
         notes,
-      });
+      };
+      const res =
+        mode === "IN_APP"
+          ? await createEpisodeExportAction(common)
+          : await registerExternalMasterAction({
+              ...common,
+              masterPath: externalFiles.master ?? "",
+              srtPath: externalFiles.srt,
+              vttPath: externalFiles.vtt,
+            });
 
       if (res.error) {
         setFeedback({ type: "error", message: res.error });
+        setFailedChecklist(res.checklist?.checks.filter((c) => !c.passed) ?? null);
       } else {
         setNotes("");
         setRightsConfirmed(false);
         setNoCloningConfirmed(false);
+        setExternalFiles({});
+        setUploadKey((k) => k + 1);
         setFeedback({
           type: "success",
           message:
-            canApproveMaster && approveImmediately
-              ? `Paquete de exportación v${res.versionNumber} generado, aprobado y almacenado en studio-assets. Episodio marcado como EXPORTED.`
-              : `Paquete de exportación v${res.versionNumber} generado en estado VALIDATING. Pendiente aprobación final del master.`,
+            mode === "IN_APP"
+              ? `Exportación v${res.versionNumber} en cola: se ensambla el master, la vertical, los subtítulos y las miniaturas, y se validan con ffprobe. Al terminar queda lista para aprobar.`
+              : `Master externo registrado como v${res.versionNumber}: se valida y se generan los derivados.`,
         });
         router.refresh();
       }
@@ -172,7 +295,7 @@ export function ExportCenterClient({
       } else {
         setFeedback({
           type: "success",
-          message: `Master v${item.exportRow.version_number} aprobado. Episodio actualizado a EXPORTED.`,
+          message: `Master v${item.exportRow.version_number} aprobado. El episodio pasó a EXPORTED y ya se puede descargar.`,
         });
         router.refresh();
       }
@@ -226,11 +349,11 @@ export function ExportCenterClient({
           </CardHeader>
           <CardContent>
             <p className="text-sm font-semibold text-indigo-300">
-              Manifiesto JSON + Master Slate
+              Master MP4 + paquete de producción
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Incluye guion, escenas, prompts, proveedores, licencias y
-              aprobadores.
+              Guion, escenas, prompts, proveedores, licencias, consentimientos,
+              aprobadores y checksum del master.
             </p>
           </CardContent>
         </Card>
@@ -502,35 +625,96 @@ export function ExportCenterClient({
 
               <form onSubmit={handleAssembleExport} className="space-y-4">
                 <div className="space-y-2">
-                  <Label>Preset de entrega *</Label>
-                  <div className="space-y-2">
-                    {EXPORT_PRESETS.map((p) => (
+                  <Label>Cómo se produce el master *</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        ["IN_APP", "Ensamblar en el estudio", "FFmpeg une las salidas aprobadas, mezcla la voz y normaliza el audio."],
+                        ["EXTERNAL", "Subir master externo", "Terminado en Clipchamp u otro editor; se valida al subirlo."],
+                      ] as const
+                    ).map(([value, label, help]) => (
                       <button
-                        key={p.id}
+                        key={value}
                         type="button"
-                        onClick={() => handlePresetSelect(p.id)}
+                        onClick={() => setMode(value)}
                         disabled={!selectedEpisode.isExportable || isPending}
-                        className={`w-full rounded-lg border p-3 text-left transition-colors cursor-pointer disabled:opacity-50 ${
-                          preset === p.id
-                            ? "border-primary bg-primary/10"
-                            : "border-border bg-background/50 hover:bg-accent/40"
+                        aria-pressed={mode === value}
+                        className={`rounded-lg border p-3 text-left transition-colors cursor-pointer disabled:opacity-50 ${
+                          mode === value ? "border-primary bg-primary/10" : "border-border bg-background/50 hover:bg-accent/40"
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-foreground">
-                            {p.label}
-                          </span>
-                          <Badge variant="outline" className="font-mono text-[10px]">
-                            {p.resolution}
-                          </Badge>
-                        </div>
-                        <p className="mt-1 text-[11px] text-muted-foreground">
-                          {p.description}
-                        </p>
+                        <span className="text-xs font-semibold text-foreground">{label}</span>
+                        <p className="mt-1 text-[11px] text-muted-foreground">{help}</p>
                       </button>
                     ))}
                   </div>
                 </div>
+
+                <div className="space-y-1.5 rounded-lg border border-border bg-background/50 p-3 text-[11px] text-muted-foreground">
+                  <p className="font-semibold uppercase tracking-wider text-[10px] text-indigo-300">Entregables (PD-05)</p>
+                  {[MASTER_16_9, VERTICAL_9_16, PRODUCTION_BUNDLE].map((p) => (
+                    <p key={p.id}>
+                      <span className="font-medium text-foreground">{p.label}</span> · {p.description}
+                    </p>
+                  ))}
+                  <p>Subtítulos SRT y WebVTT (es-MX), miniatura 1280×720 JPG y portada vertical 1080×1920 PNG.</p>
+                </div>
+
+                {mode === "EXTERNAL" && (
+                  <div key={uploadKey} className="space-y-3 rounded-lg border border-indigo-500/30 bg-indigo-500/5 p-3">
+                    <DirectUploadField
+                      id="external-master"
+                      label="Master terminado (MP4 o MOV, 1920×1080 · máx. 500 MB) *"
+                      projectId={selectedEpisode.projectId}
+                      accept=".mp4,.mov,video/mp4,video/quicktime"
+                      requestTicket={uploadTicketFor("master")}
+                      pathName="externalMasterPath"
+                      filenameName="externalMasterFilename"
+                      disabled={!selectedEpisode.isExportable || isPending}
+                      onUploaded={(f) => setExternalFiles((prev) => ({ ...prev, master: f.path }))}
+                      onCleared={() => setExternalFiles((prev) => ({ ...prev, master: undefined }))}
+                    />
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <DirectUploadField
+                        id="external-srt"
+                        label="Subtítulos SRT (opcional)"
+                        projectId={selectedEpisode.projectId}
+                        accept=".srt"
+                        requestTicket={uploadTicketFor("srt")}
+                        pathName="externalSrtPath"
+                        filenameName="externalSrtFilename"
+                        disabled={!selectedEpisode.isExportable || isPending}
+                        onUploaded={(f) => setExternalFiles((prev) => ({ ...prev, srt: f.path }))}
+                        onCleared={() => setExternalFiles((prev) => ({ ...prev, srt: undefined }))}
+                      />
+                      <DirectUploadField
+                        id="external-vtt"
+                        label="Subtítulos WebVTT (opcional)"
+                        projectId={selectedEpisode.projectId}
+                        accept=".vtt"
+                        requestTicket={uploadTicketFor("vtt")}
+                        pathName="externalVttPath"
+                        filenameName="externalVttFilename"
+                        disabled={!selectedEpisode.isExportable || isPending}
+                        onUploaded={(f) => setExternalFiles((prev) => ({ ...prev, vtt: f.path }))}
+                        onCleared={() => setExternalFiles((prev) => ({ ...prev, vtt: undefined }))}
+                      />
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      Sin subtítulos propios se generan desde el diálogo de las escenas.
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={handleEditPackage}
+                      disabled={!selectedEpisode.isExportable || !canExport || isPending}
+                    >
+                      <PackageOpen className="h-3.5 w-3.5" />
+                      Descargar paquete de edición
+                    </Button>
+                  </div>
+                )}
 
                 <div className="space-y-2">
                   <Label>Destino de distribución</Label>
@@ -613,23 +797,6 @@ export function ExportCenterClient({
                     </span>
                   </label>
 
-                  {canApproveMaster && (
-                    <label className="flex items-start gap-2.5 border-t border-border pt-2.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={approveImmediately}
-                        onChange={(e) =>
-                          setApproveImmediately(e.target.checked)
-                        }
-                        disabled={!selectedEpisode.isExportable || isPending}
-                        className="mt-0.5 h-4 w-4 accent-indigo-500"
-                      />
-                      <span className="text-indigo-200 leading-relaxed">
-                        Aprobar master inmediatamente y marcar episodio como{" "}
-                        <code className="font-mono">EXPORTED</code>.
-                      </span>
-                    </label>
-                  )}
                 </div>
 
                 <Button
@@ -640,22 +807,34 @@ export function ExportCenterClient({
                     !canExport ||
                     !rightsConfirmed ||
                     !noCloningConfirmed ||
+                    (mode === "EXTERNAL" && !externalFiles.master) ||
                     isPending
                   }
                 >
                   {isPending ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      Ensamblando paquete en studio-assets...
+                      Verificando…
+                    </>
+                  ) : mode === "IN_APP" ? (
+                    <>
+                      <Send className="h-4 w-4" />
+                      Ensamblar master
                     </>
                   ) : (
                     <>
                       <Send className="h-4 w-4" />
-                      Ensamblar y Generar Paquete de Exportación
+                      Registrar y validar master externo
                     </>
                   )}
                 </Button>
               </form>
+
+              {failedChecklist && failedChecklist.length > 0 && (
+                <div className="mt-4 rounded-lg border border-red-500/40 bg-red-500/10 p-3">
+                  <CheckList title="Lista de verificación: pendientes" checks={failedChecklist} />
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -666,65 +845,106 @@ export function ExportCenterClient({
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Film className="h-4 w-4 text-indigo-400" />
-            Historial de Exportaciones y Paquetes ({data.exports.length})
+            Historial de exportaciones ({data.exports.length}
+            {data.exportsTruncated ? "+" : ""})
           </CardTitle>
           <CardDescription>
-            Descarga el Paquete de Trazabilidad (JSON) o el Master Slate desde
-            el bucket privado <code className="font-mono">studio-assets</code>,
-            o inspecciona el manifiesto completo.
+            Cada versión pasa por ensamble, validación automática (ffprobe y lista de verificación) y
+            aprobación. Solo las aprobadas se descargan, y cada descarga queda en la auditoría.
           </CardDescription>
         </CardHeader>
 
         <CardContent>
           {data.exports.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border py-12 text-center text-xs text-muted-foreground">
-              Todavía no se han generado exportaciones. Selecciona un episodio
-              aprobado arriba para generar el primer master v1.
+              Todavía no hay exportaciones. Selecciona un episodio aprobado arriba para generar el
+              primer master.
             </div>
           ) : (
             <div className="divide-y divide-border rounded-lg border border-border">
               {data.exports.map((item) => {
                 const row = item.exportRow;
+                const validation = readValidation(row.validation);
+                const files = readFiles(row.metadata);
+                const running = row.status === "PENDING" || row.status === "PROCESSING";
                 return (
                   <div
                     key={row.id}
                     className="flex flex-col justify-between gap-4 p-4 lg:flex-row lg:items-center"
+                    data-testid={`export-row-v${row.version_number}`}
                   >
-                    <div className="space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="outline" className="font-mono text-[10px]">
-                          {item.projectTitle} · EP #{item.episodeNumber}
-                        </Badge>
-                        <Badge variant="default" className="font-mono text-xs">
-                          Master v{row.version_number}
-                        </Badge>
-                        <Badge
-                          variant={exportStatusVariant(row.status)}
-                          className="font-mono text-[10px]"
-                        >
-                          {row.status}
-                        </Badge>
-                        <Badge variant="secondary" className="font-mono text-[10px]">
-                          {row.preset} · {row.resolution}
-                        </Badge>
+                    <div className="flex gap-3">
+                      {item.thumbnailUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={item.thumbnailUrl}
+                          alt={`Miniatura v${row.version_number}`}
+                          className="hidden h-16 w-28 rounded border border-border object-cover sm:block"
+                        />
+                      ) : null}
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="outline" className="font-mono text-[10px]">
+                            {item.projectTitle} · EP #{item.episodeNumber}
+                          </Badge>
+                          <Badge variant="default" className="font-mono text-xs">
+                            v{row.version_number}
+                          </Badge>
+                          <Badge variant={exportStatusVariant(row.status)} className="text-[10px]">
+                            {running && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
+                            {EXPORT_STATUS_LABELS[row.status]}
+                          </Badge>
+                          <Badge variant="secondary" className="text-[10px]">
+                            {getExportPreset(row.preset).label}
+                            {row.source === "EXTERNAL" ? " · externo" : ""}
+                          </Badge>
+                        </div>
+
+                        <p className="text-sm font-medium text-foreground">{item.episodeTitle}</p>
+
+                        <p className="font-mono text-[11px] text-muted-foreground">
+                          {EXPORT_DESTINATION_LABELS[row.destination as ExportDestinationId] ?? row.destination} ·{" "}
+                          {formatDuration(row.duration_sec)} ·{" "}
+                          {new Date(row.created_at).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" })}
+                          {item.createdByName ? ` · por ${item.createdByName}` : ""}
+                          {item.approvedByName ? ` · aprobada por ${item.approvedByName}` : ""}
+                        </p>
+                        {row.checksum_sha256 && (
+                          <p className="font-mono text-[10px] text-muted-foreground/80">
+                            SHA-256 {row.checksum_sha256.slice(0, 16)}…
+                          </p>
+                        )}
+                        {row.status === "FAILED" && row.failure_reason && (
+                          <p className="max-w-2xl text-[11px] text-red-300">{row.failure_reason}</p>
+                        )}
+                        {row.status === "VALIDATING" && (
+                          <p className="text-[11px] text-emerald-300">
+                            Validación automática superada{validation.checked_at
+                              ? ` (${new Date(validation.checked_at).toLocaleTimeString("es-MX", { timeStyle: "short" })})`
+                              : ""}
+                            . Revisa la vista previa antes de aprobar.
+                          </p>
+                        )}
                       </div>
-
-                      <p className="text-sm font-medium text-foreground">
-                        {item.episodeTitle}
-                      </p>
-
-                      <p className="font-mono text-[11px] text-muted-foreground">
-                        Destino: {row.destination} · Duración:{" "}
-                        {formatDuration(row.duration_sec)} · Generado:{" "}
-                        {new Date(row.created_at).toLocaleString("es-MX", {
-                          dateStyle: "short",
-                          timeStyle: "short",
-                        })}
-                      </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {row.status === "VALIDATING" && canApproveMaster && (
+                      {(row.status === "VALIDATING" || row.status === "FAILED") && canApproveMaster && files.master && (
+                        <>
+                          <Button type="button" size="sm" variant="outline" onClick={() => handlePreview(item, "master")} disabled={isPending}>
+                            <PlayCircle className="h-3.5 w-3.5" />
+                            Ver master
+                          </Button>
+                          {files.vertical && (
+                            <Button type="button" size="sm" variant="outline" onClick={() => handlePreview(item, "vertical")} disabled={isPending}>
+                              <PlayCircle className="h-3.5 w-3.5" />
+                              Ver vertical
+                            </Button>
+                          )}
+                        </>
+                      )}
+
+                      {row.status === "VALIDATING" && canApproveMaster && validation.passed && (
                         <Button
                           type="button"
                           size="sm"
@@ -733,88 +953,98 @@ export function ExportCenterClient({
                           disabled={isPending}
                         >
                           <ShieldCheck className="h-3.5 w-3.5" />
-                          Aprobar Master
+                          Aprobar master
                         </Button>
                       )}
 
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setInspectExport(item)}
-                      >
+                      <Button type="button" size="sm" variant="outline" onClick={() => setInspectExport(item)}>
                         <FileJson className="h-3.5 w-3.5" />
-                        Ver Manifiesto
+                        Detalle
                       </Button>
 
-                      {item.signedBundleUrl && (
-                        <Button asChild size="sm" variant="outline">
-                          <a
-                            href={item.signedBundleUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            download={`export-v${row.version_number}-bundle.json`}
-                          >
-                            <Download className="h-3.5 w-3.5" />
-                            JSON
-                          </a>
-                        </Button>
-                      )}
-
-                      {item.signedMasterUrl && (
-                        <Button asChild size="sm" variant="secondary">
-                          <a
-                            href={item.signedMasterUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            <ImageIcon className="h-3.5 w-3.5" />
-                            Master
-                          </a>
-                        </Button>
-                      )}
+                      {row.status === "APPROVED" &&
+                        Object.keys(EXPORT_FILE_LABELS)
+                          .filter((key) => (key === "master" ? row.master_uri : key === "bundle" ? row.bundle_uri : files[key]))
+                          .map((key) => (
+                            <Button key={key} asChild size="sm" variant={key === "master" ? "secondary" : "outline"}>
+                              <a href={`/api/exports/${row.id}/download?file=${key}`} title={EXPORT_FILE_LABELS[key]}>
+                                <Download className="h-3.5 w-3.5" />
+                                {key === "master" ? "Master" : key === "vertical" ? "Vertical" : key === "bundle" ? "Paquete" : key.toUpperCase()}
+                              </a>
+                            </Button>
+                          ))}
                     </div>
                   </div>
                 );
               })}
             </div>
           )}
+          {data.exportsTruncated && (
+            <p className="mt-3 text-[11px] text-muted-foreground">
+              Se muestran las {data.exports.length} exportaciones más recientes.
+            </p>
+          )}
         </CardContent>
       </Card>
 
-      {/* Manifest Inspector Modal */}
+      {/* Vista previa para aprobar */}
+      <Dialog open={Boolean(preview)} onOpenChange={(open) => !open && setPreview(null)}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{preview?.label}</DialogTitle>
+            <DialogDescription>Enlace temporal de 10 minutos, solo para revisión.</DialogDescription>
+          </DialogHeader>
+          {preview?.isVideo ? (
+            <video src={preview.url} controls className="max-h-[70vh] w-full rounded-lg bg-black" />
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      {/* Detalle de la exportación */}
       <Dialog
         open={Boolean(inspectExport)}
         onOpenChange={(open) => !open && setInspectExport(null)}
       >
         <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>
-              Manifiesto de Producción · Master v
-              {inspectExport?.exportRow.version_number}
-            </DialogTitle>
+            <DialogTitle>Exportación v{inspectExport?.exportRow.version_number}</DialogTitle>
             <DialogDescription>
-              Trazabilidad integral AC-09 / Sección 18: activos, licencias,
-              prompts, proveedores, costos y aprobaciones.
+              Validación técnica, lista de verificación y trazabilidad (AC-09, §18).
             </DialogDescription>
           </DialogHeader>
 
-          {inspectExport?.signedMasterUrl && (
-            <div className="overflow-hidden rounded-lg border border-border bg-black/50 p-2 flex justify-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={inspectExport.signedMasterUrl}
-                alt={`Master slate v${inspectExport.exportRow.version_number}`}
-                className="max-h-64 rounded object-contain"
-              />
-            </div>
-          )}
-
-          <pre className="max-h-[420px] overflow-auto rounded-lg border border-border bg-background p-4 font-mono text-[11px] leading-relaxed text-indigo-100">
-            {inspectExport
-              ? JSON.stringify(inspectExport.exportRow.metadata, null, 2)
-              : ""}
-          </pre>
+          {inspectExport && (() => {
+            const v = readValidation(inspectExport.exportRow.validation);
+            const checklist =
+              v.checklist?.checks ??
+              ((inspectExport.exportRow.metadata as { plan?: { checklist?: { checks: ValidationCheck[] } } } | null)?.plan
+                ?.checklist?.checks ?? []);
+            return (
+              <div className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <CheckList title="Master 16:9" checks={v.master?.checks ?? []} />
+                  <CheckList title="Vertical 9:16" checks={v.vertical?.checks ?? []} />
+                  <CheckList title="Entregables" checks={v.deliverables ?? []} />
+                  <CheckList title="Lista de verificación" checks={checklist} />
+                </div>
+                {inspectExport.exportRow.checksum_sha256 && (
+                  <p className="break-all font-mono text-[11px] text-muted-foreground">
+                    SHA-256: {inspectExport.exportRow.checksum_sha256}
+                  </p>
+                )}
+                <pre className="max-h-[360px] overflow-auto rounded-lg border border-border bg-background p-4 font-mono text-[11px] leading-relaxed text-indigo-100">
+                  {JSON.stringify(
+                    {
+                      technical_metadata: inspectExport.exportRow.technical_metadata,
+                      metadata: inspectExport.exportRow.metadata,
+                    },
+                    null,
+                    2,
+                  )}
+                </pre>
+              </div>
+            );
+          })()}
         </DialogContent>
       </Dialog>
     </div>

@@ -51,13 +51,20 @@ export interface ExportRecordView {
   episodeNumber: number;
   episodeTitle: string;
   projectTitle: string;
-  signedBundleUrl: string | null;
-  signedMasterUrl: string | null;
+  /** Miniatura 1280×720 (enlace corto) cuando ya se generó. */
+  thumbnailUrl: string | null;
+  approvedByName: string | null;
+  createdByName: string | null;
 }
+
+/** Máximo de exportaciones listadas por carga (M-17). */
+export const EXPORT_HISTORY_LIMIT = 50;
 
 export interface ExportCenterData {
   episodes: ExportEpisodeOverview[];
   exports: ExportRecordView[];
+  /** true si hay más exportaciones que las listadas. */
+  exportsTruncated: boolean;
 }
 
 /**
@@ -85,7 +92,7 @@ export async function loadExportCenterData(
   const projectIds = projects.map((p) => p.id);
 
   if (projectIds.length === 0) {
-    return { episodes: [], exports: [] };
+    return { episodes: [], exports: [], exportsTruncated: false };
   }
 
   const [episodesRes, exportsRes] = await Promise.all([
@@ -99,11 +106,13 @@ export async function loadExportCenterData(
       .select("*")
       .eq("workspace_id", workspaceId)
       .in("project_id", projectIds)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .limit(EXPORT_HISTORY_LIMIT + 1),
   ]);
 
   const rawEpisodes = episodesRes.data ?? [];
-  const rawExports = exportsRes.data ?? [];
+  const exportsTruncated = (exportsRes.data ?? []).length > EXPORT_HISTORY_LIMIT;
+  const rawExports = (exportsRes.data ?? []).slice(0, EXPORT_HISTORY_LIMIT);
   const episodeMap = new Map(rawEpisodes.map((e) => [e.id, e]));
 
   const episodes: ExportEpisodeOverview[] = await Promise.all(
@@ -215,13 +224,10 @@ export async function loadExportCenterData(
 
         timelineScenes = scenes.map((sc) => {
           const approval = latestApprovalByScene.get(sc.id) ?? null;
-          const sceneTasks = tasksByScene.get(sc.id) ?? [];
-          const officialTask =
-            (approval?.generation_task_id
-              ? taskById.get(approval.generation_task_id)
-              : null) ??
-            sceneTasks.find((t) => t.status === "COMPLETED") ??
-            null;
+          // WP-4.6 (A-11): solo la salida que eligió la aprobación de la escena.
+          const officialTask = approval?.generation_task_id
+            ? taskById.get(approval.generation_task_id) ?? null
+            : null;
 
           return {
             scene: sc,
@@ -283,40 +289,38 @@ export async function loadExportCenterData(
     return a.episode.number - b.episode.number;
   });
 
-  const exportViews: ExportRecordView[] = await Promise.all(
-    rawExports.map(async (row) => {
-      const ep = episodeMap.get(row.episode_id);
-      const proj = projectMap.get(row.project_id);
-
-      let signedBundleUrl: string | null = null;
-      if (row.bundle_uri) {
-        const { data } = await supabase.storage
-          .from(STUDIO_ASSETS_BUCKET)
-          .createSignedUrl(row.bundle_uri, 3600);
-        signedBundleUrl = data?.signedUrl ?? null;
-      }
-
-      let signedMasterUrl: string | null = null;
-      if (row.master_uri) {
-        const { data } = await supabase.storage
-          .from(STUDIO_ASSETS_BUCKET)
-          .createSignedUrl(row.master_uri, 3600);
-        signedMasterUrl = data?.signedUrl ?? null;
-      }
-
-      return {
-        exportRow: row,
-        episodeNumber: ep?.number ?? 0,
-        episodeTitle: ep?.title ?? "Episodio",
-        projectTitle: proj?.title ?? "Proyecto",
-        signedBundleUrl,
-        signedMasterUrl,
-      };
-    }),
+  // Miniaturas en un solo lote de URL firmadas (M-17); las descargas pasan
+  // por /api/exports/[id]/download, que audita (WP-4.4).
+  const thumbPaths = rawExports
+    .map((row) => (row.metadata as { files?: Record<string, string> } | null)?.files?.thumbnail)
+    .filter((p): p is string => Boolean(p));
+  const { data: signedThumbs } = thumbPaths.length
+    ? await supabase.storage.from(STUDIO_ASSETS_BUCKET).createSignedUrls(thumbPaths, 3600)
+    : { data: [] };
+  const thumbByPath = new Map((signedThumbs ?? []).map((t) => [t.path, t.signedUrl]));
+  const exportPeople = await loadProfiles(
+    supabase,
+    rawExports.flatMap((r) => [r.approved_by, r.created_by]).filter((id): id is string => Boolean(id)),
   );
+
+  const exportViews: ExportRecordView[] = rawExports.map((row) => {
+    const ep = episodeMap.get(row.episode_id);
+    const proj = projectMap.get(row.project_id);
+    const thumb = (row.metadata as { files?: Record<string, string> } | null)?.files?.thumbnail;
+    return {
+      exportRow: row,
+      episodeNumber: ep?.number ?? 0,
+      episodeTitle: ep?.title ?? "Episodio",
+      projectTitle: proj?.title ?? "Proyecto",
+      thumbnailUrl: thumb ? thumbByPath.get(thumb) ?? null : null,
+      approvedByName: row.approved_by ? displayNameFor(exportPeople, row.approved_by) : null,
+      createdByName: row.created_by ? displayNameFor(exportPeople, row.created_by) : null,
+    };
+  });
 
   return {
     episodes,
     exports: exportViews,
+    exportsTruncated,
   };
 }

@@ -1,172 +1,148 @@
 "use server";
 
+import crypto from "node:crypto";
+import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { logAuditEvent } from "@/lib/audit";
-import { displayNameFor, loadProfiles } from "@/lib/profiles";
 import {
   APPROVAL_ROLES,
   AuthorizationError,
-  canApproveContent,
   EXPORT_ROLES,
   requireProjectAccess,
 } from "@/lib/auth/permissions";
-import {
-  formatDuration,
-  parseCreativeBrief,
-  parseLicenseInfo,
-  STUDIO_ASSETS_BUCKET,
-} from "@/lib/domain/metadata";
-import { getExportPreset } from "@/lib/export/presets";
-import type { Json } from "@/types/database";
+import { sanitizeFilename, STUDIO_ASSETS_BUCKET } from "@/lib/domain/metadata";
+import { resolveMediaForAssetType } from "@/lib/domain/media";
+import type { ChecklistReport } from "@/lib/export/checklist";
+import { buildEpisodeExportPlan } from "@/lib/export/plan";
+import { runExportPipeline } from "@/lib/export/pipeline";
+import { MASTER_16_9, SUBTITLE_LANGUAGE } from "@/lib/export/presets";
+import { buildSubtitleCues, toSrt, toWebVtt } from "@/lib/media/subtitles";
+import { createUploadTicket, verifyUploadedObject } from "@/lib/storage/uploads";
+import type { Json, Tables } from "@/types/database";
 
 export interface ExportActionResult {
   error?: string;
   success?: boolean;
   exportId?: string;
   versionNumber?: number;
+  checklist?: ChecklistReport;
+  url?: string;
 }
 
-const createExportSchema = z.object({
-  projectId: z.string().uuid("Proyecto inválido."),
-  episodeId: z.string().uuid("Episodio inválido."),
-  preset: z.enum([
-    "MASTER_1080P_MP4",
-    "SOCIAL_VERTICAL_9_16",
-    "PRODUCTION_BUNDLE_JSON",
-  ]),
-  destination: z.enum(["INTERNAL_MASTER", "YOUTUBE", "TIKTOK_REELS"]),
+const destinationSchema = z.enum(["INTERNAL_MASTER", "YOUTUBE", "TIKTOK_REELS"]);
+
+const confirmationsSchema = {
   rightsConfirmed: z.literal(true, {
     errorMap: () => ({
       message:
-        "Debes confirmar que las licencias y procedencia de todos los activos están verificadas (Sección 16 del PRD).",
+        "Confirma que las licencias y la procedencia de todos los activos están verificadas (§16 del PRD).",
     }),
   }),
   noCloningConfirmed: z.literal(true, {
     errorMap: () => ({
-      message:
-        "Debes confirmar la revisión editorial y ausencia de clonación de voz o imagen no autorizada.",
+      message: "Confirma la revisión editorial y que no hay clonación de voz o imagen sin autorización.",
     }),
   }),
-  approveImmediately: z.boolean().optional().default(false),
   notes: z.string().trim().max(500).optional().default(""),
+};
+
+const createExportSchema = z.object({
+  projectId: z.string().uuid("Proyecto inválido."),
+  episodeId: z.string().uuid("Episodio inválido."),
+  destination: destinationSchema,
+  ...confirmationsSchema,
 });
 
-const approveExportSchema = z.object({
+const externalMasterSchema = z.object({
+  projectId: z.string().uuid("Proyecto inválido."),
+  episodeId: z.string().uuid("Episodio inválido."),
+  destination: destinationSchema,
+  masterPath: z.string().min(1, "Sube el master terminado."),
+  srtPath: z.string().optional().default(""),
+  vttPath: z.string().optional().default(""),
+  ...confirmationsSchema,
+});
+
+const idsSchema = z.object({
   projectId: z.string().uuid("Proyecto inválido."),
   exportId: z.string().uuid("Exportación inválida."),
 });
 
-function escapeXml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
+function revalidateExportPaths(projectId: string, episodeId: string) {
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/export");
+  revalidatePath(`/dashboard/projects/${projectId}/export`);
+  revalidatePath(`/dashboard/projects/${projectId}/episodes`);
+  revalidatePath(`/dashboard/projects/${projectId}/episodes/${episodeId}`);
 }
 
-function buildMasterSlateSvg(input: {
-  projectTitle: string;
-  episodeNumber: number;
-  episodeTitle: string;
-  versionNumber: number;
-  presetLabel: string;
-  resolution: string;
-  destination: string;
-  totalDurationSec: number;
-  scriptVersion: number | null;
-  scenes: Array<{
-    orderIndex: number;
-    durationSec: number;
-    description: string;
-    provider: string;
-  }>;
-  generatedAtIso: string;
-}): Uint8Array {
-  const width = 960;
-  const height = 540;
-  const totalDur = Math.max(1, input.totalDurationSec);
+function describeFailedChecks(checklist: ChecklistReport): string {
+  return checklist.checks
+    .filter((c) => !c.passed)
+    .map((c) => `${c.label}: ${c.detail}`)
+    .join(" · ");
+}
 
-  const barX = 48;
-  const barWidth = width - 96;
-  const barY = 340;
-  const barHeight = 42;
+async function loadExportableEpisode(
+  supabase: Awaited<ReturnType<typeof requireProjectAccess>>["supabase"],
+  projectId: string,
+  episodeId: string,
+): Promise<{ episode?: Tables<"episodes">; error?: string }> {
+  const { data: episode } = await supabase
+    .from("episodes")
+    .select("*")
+    .eq("id", episodeId)
+    .eq("project_id", projectId)
+    .maybeSingle();
+  if (!episode) return { error: "Episodio no encontrado en este proyecto." };
+  if (episode.status !== "APPROVED" && episode.status !== "EXPORTED") {
+    return {
+      error: `Puerta de calidad bloqueada (FR-022): el episodio está en ${episode.status}; debe estar APPROVED para exportarse.`,
+    };
+  }
+  return { episode };
+}
 
-  const palette = ["#6366f1", "#10b981", "#0ea5e9", "#f59e0b", "#ec4899"];
-  let cursorX = barX;
-  const segmentsSvg = input.scenes
-    .map((sc, idx) => {
-      const segDur = Math.max(1, sc.durationSec || Math.round(totalDur / Math.max(1, input.scenes.length)));
-      const segW = Math.max(
-        36,
-        idx === input.scenes.length - 1
-          ? barX + barWidth - cursorX
-          : Math.round((segDur / totalDur) * barWidth),
-      );
-      const x = cursorX;
-      cursorX += segW;
-      const fill = palette[idx % palette.length];
-      return `<g>
-        <rect x="${x}" y="${barY}" width="${Math.max(12, segW - 3)}" height="${barHeight}" rx="6" fill="${fill}" opacity="0.88" />
-        <text x="${x + 10}" y="${barY + 26}" fill="#ffffff" font-family="monospace" font-size="12" font-weight="bold">S${sc.orderIndex} (${sc.durationSec || 0}s)</text>
-      </g>`;
-    })
-    .join("\n");
+async function nextExportVersion(
+  supabase: Awaited<ReturnType<typeof requireProjectAccess>>["supabase"],
+  episodeId: string,
+): Promise<number> {
+  const { data } = await supabase
+    .from("exports")
+    .select("version_number")
+    .eq("episode_id", episodeId)
+    .order("version_number", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return (data?.version_number ?? 0) + 1;
+}
 
-  const sceneLinesSvg = input.scenes
-    .slice(0, 5)
-    .map(
-      (sc, idx) =>
-        `<text x="48" y="${210 + idx * 22}" fill="#d4d4d8" font-family="monospace" font-size="13">• Escena #${sc.orderIndex} [${sc.durationSec || 0}s] — ${escapeXml(sc.description.slice(0, 62))} (${escapeXml(sc.provider)})</text>`,
-    )
-    .join("\n");
-
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
-  <defs>
-    <linearGradient id="slateBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#09090b" />
-      <stop offset="100%" stop-color="#181825" />
-    </linearGradient>
-  </defs>
-  <rect width="${width}" height="${height}" fill="url(#slateBg)" />
-  <rect x="24" y="24" width="${width - 48}" height="${height - 48}" rx="16" fill="none" stroke="#3f3f46" stroke-width="2" />
-  <rect x="48" y="48" width="230" height="28" rx="6" fill="#6366f1" opacity="0.22" />
-  <text x="62" y="67" fill="#a5b4fc" font-family="monospace" font-size="13" font-weight="bold">AI ANIMATION STUDIO · MASTER</text>
-  <rect x="${width - 248}" y="48" width="200" height="28" rx="6" fill="#10b981" opacity="0.2" />
-  <text x="${width - 234}" y="67" fill="#6ee7b7" font-family="monospace" font-size="12" font-weight="bold">RIGHTS VERIFIED · v${input.versionNumber}</text>
-
-  <text x="48" y="122" fill="#fafafa" font-family="sans-serif" font-size="30" font-weight="bold">${escapeXml(input.projectTitle)} — EP #${input.episodeNumber}</text>
-  <text x="48" y="154" fill="#a1a1aa" font-family="sans-serif" font-size="18">${escapeXml(input.episodeTitle)}</text>
-  <text x="48" y="182" fill="#818cf8" font-family="monospace" font-size="13">${escapeXml(input.presetLabel)} | ${escapeXml(input.resolution)} | Destino: ${escapeXml(input.destination)} | Guion: ${input.scriptVersion ? `v${input.scriptVersion}` : "N/A"} | Duración: ${escapeXml(formatDuration(input.totalDurationSec))}</text>
-
-  ${sceneLinesSvg}
-
-  <text x="48" y="${barY - 12}" fill="#a1a1aa" font-family="monospace" font-size="12">LÍNEA DE TIEMPO ENSAMBLADA (${input.scenes.length} ESCENAS APROBADAS)</text>
-  ${segmentsSvg}
-
-  <line x1="48" y1="436" x2="${width - 48}" y2="436" stroke="#27272a" stroke-width="1" />
-  <text x="48" y="466" fill="#71717a" font-family="monospace" font-size="12">Generado: ${escapeXml(input.generatedAtIso)} | Trazabilidad completa adjunta en export-v${input.versionNumber}-bundle.json</text>
-  <text x="48" y="490" fill="#52525b" font-family="monospace" font-size="11">FR-023 · AC-09 · Verificación humana de derechos y revisión editorial completada</text>
-</svg>`;
-
-  return new Uint8Array(Buffer.from(svg, "utf8"));
+async function scheduleExportPipeline(
+  supabase: Awaited<ReturnType<typeof requireProjectAccess>>["supabase"],
+  exportId: string,
+  actorUserId: string,
+) {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const accessToken = session?.access_token;
+  after(async () => {
+    await runExportPipeline(exportId, { accessToken, actorUserId });
+  });
 }
 
 /**
- * Ensambla un episodio APPROVED/EXPORTED, genera el Paquete de Producción JSON
- * con trazabilidad completa (AC-09, Sección 18) y el Master Cue Sheet en `studio-assets`,
- * registra el registro en `exports`, actualiza el episodio a `EXPORTED` (al aprobarse)
- * y audita el evento en `audit_logs`.
+ * Ensambla en el estudio el master de un episodio APPROVED (PD-04): corre la
+ * lista de verificación, guarda el paquete de producción, crea la exportación
+ * en PENDING y lanza el render con FFmpeg en segundo plano.
  */
 export async function createEpisodeExportAction(input: {
   projectId: string;
   episodeId: string;
-  preset: "MASTER_1080P_MP4" | "SOCIAL_VERTICAL_9_16" | "PRODUCTION_BUNDLE_JSON";
   destination: "INTERNAL_MASTER" | "YOUTUBE" | "TIKTOK_REELS";
   rightsConfirmed: boolean;
   noCloningConfirmed: boolean;
-  approveImmediately?: boolean;
   notes?: string;
 }): Promise<ExportActionResult> {
   const parsed = createExportSchema.safeParse(input);
@@ -175,433 +151,201 @@ export async function createEpisodeExportAction(input: {
   }
 
   try {
-    const { supabase, user, workspaceId, role, project } =
-      await requireProjectAccess(parsed.data.projectId, EXPORT_ROLES);
+    const { supabase, user, workspaceId, project } = await requireProjectAccess(
+      parsed.data.projectId,
+      EXPORT_ROLES,
+    );
+    const { episode, error } = await loadExportableEpisode(supabase, project.id, parsed.data.episodeId);
+    if (!episode) return { error };
 
-    const { data: episode } = await supabase
-      .from("episodes")
-      .select("*")
-      .eq("id", parsed.data.episodeId)
-      .eq("project_id", project.id)
-      .maybeSingle();
-
-    if (!episode) {
-      return { error: "Episodio no encontrado en este proyecto." };
-    }
-
-    if (episode.status !== "APPROVED" && episode.status !== "EXPORTED") {
+    const version = await nextExportVersion(supabase, episode.id);
+    const plan = await buildEpisodeExportPlan(supabase, { workspaceId, project, episode, exportVersion: version });
+    if (!plan.checklist.passed) {
       return {
-        error: `Puerta de calidad bloqueada (FR-022): el episodio está en estado ${episode.status}. Debe estar APPROVED para poder exportarse.`,
+        error: `La lista de verificación no pasó: ${describeFailedChecks(plan.checklist)}`,
+        checklist: plan.checklist,
       };
     }
 
-    // Recopilar trazabilidad completa del episodio (AC-09 / Sección 18)
-    const [scriptsRes, scenesRes, latestExportRes] = await Promise.all([
-      supabase
-        .from("scripts")
-        .select("*")
-        .eq("episode_id", episode.id)
-        .eq("status", "APPROVED")
-        .order("version_number", { ascending: false })
-        .limit(1),
-      supabase
-        .from("scenes")
-        .select("*")
-        .eq("episode_id", episode.id)
-        .order("order_index", { ascending: true }),
-      supabase
-        .from("exports")
-        .select("version_number")
-        .eq("episode_id", episode.id)
-        .order("version_number", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-    ]);
-
-    const approvedScript = scriptsRes.data?.[0] ?? null;
-    const scenes = scenesRes.data ?? [];
-
-    if (scenes.length === 0) {
-      return {
-        error: "No se puede ensamblar un episodio sin escenas aprobadas.",
-      };
-    }
-
-    const sceneIds = scenes.map((s) => s.id);
-
-    const [shotsRes, tasksRes, reviewsRes, linksRes] = await Promise.all([
-      supabase
-        .from("shots")
-        .select("*")
-        .in("scene_id", sceneIds)
-        .order("created_at", { ascending: true }),
-      supabase
-        .from("generation_tasks")
-        .select("*")
-        .in("scene_id", sceneIds)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("reviews")
-        .select("*")
-        .eq("workspace_id", workspaceId)
-        .eq("target_type", "SCENE")
-        .eq("decision", "APPROVED")
-        .in("target_id", sceneIds)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("scene_asset_links")
-        .select("scene_id, asset_id")
-        .in("scene_id", sceneIds),
-    ]);
-
-    const shots = shotsRes.data ?? [];
-    const tasks = tasksRes.data ?? [];
-    const approvals = reviewsRes.data ?? [];
-    const links = linksRes.data ?? [];
-
-    const assetIds = Array.from(new Set(links.map((l) => l.asset_id)));
-    const { data: assetsData } =
-      assetIds.length > 0
-        ? await supabase.from("assets").select("*").in("id", assetIds)
-        : { data: [] };
-    const assetMap = new Map((assetsData ?? []).map((a) => [a.id, a]));
-
-    const taskById = new Map(tasks.map((t) => [t.id, t]));
-    const latestApprovalByScene = new Map(
-      approvals.map((rev) => [rev.target_id, rev]),
-    );
-    // Preservar la aprobación más reciente (el array viene ordenado DESC)
-    latestApprovalByScene.clear();
-    for (const rev of approvals) {
-      if (!latestApprovalByScene.has(rev.target_id)) {
-        latestApprovalByScene.set(rev.target_id, rev);
-      }
-    }
-
-    const nextVersion = (latestExportRes.data?.version_number ?? 0) + 1;
-    const presetDef = getExportPreset(parsed.data.preset);
-    const nowIso = new Date().toISOString();
-
-    const totalDurationSec = scenes.reduce(
-      (sum, sc) => sum + (sc.duration_sec ?? 0),
-      0,
-    );
-    const totalAiCostUsd = tasks.reduce(
-      (sum, t) => sum + (Number(t.cost_amount) || 0),
-      0,
-    );
-
-    const reviewerProfiles = await loadProfiles(
-      supabase,
-      approvals.map((r) => r.reviewer_id),
-    );
-
-    const assembledTimeline = scenes.map((sc) => {
-      const sceneShots = shots.filter((sh) => sh.scene_id === sc.id);
-      const sceneTasks = tasks.filter((t) => t.scene_id === sc.id);
-      const approval = latestApprovalByScene.get(sc.id) ?? null;
-      const officialTask =
-        (approval?.generation_task_id
-          ? taskById.get(approval.generation_task_id)
-          : null) ??
-        sceneTasks.find((t) => t.status === "COMPLETED") ??
-        null;
-
-      const sceneAssets = links
-        .filter((l) => l.scene_id === sc.id)
-        .map((l) => assetMap.get(l.asset_id))
-        .filter((a): a is NonNullable<typeof a> => Boolean(a))
-        .map((a) => ({
-          asset_id: a.id,
-          asset_group_id: a.asset_group_id,
-          name: a.name,
-          type: a.type,
-          version_number: a.version_number,
-          status: a.status,
-          uri: a.uri,
-          license_info: parseLicenseInfo(a.license_info),
-        }));
-
-      return {
-        scene_id: sc.id,
-        order_index: sc.order_index,
-        duration_sec: sc.duration_sec ?? 0,
-        status: sc.status,
-        description: sc.description,
-        action: sc.action,
-        dialogue: sc.dialogue,
-        shots: sceneShots.map((sh) => ({
-          id: sh.id,
-          shot_type: sh.shot_type,
-          camera_lens: sh.camera_lens,
-          framing: sh.framing,
-          duration_sec: sh.duration_sec,
-        })),
-        official_output: officialTask
-          ? {
-              generation_task_id: officialTask.id,
-              task_type: officialTask.task_type,
-              attempt_number: officialTask.attempt_number,
-              provider: officialTask.provider,
-              model: officialTask.model,
-              prompt: officialTask.prompt,
-              result_uri: officialTask.result_uri,
-              cost_amount: officialTask.cost_amount,
-              cost_currency: officialTask.cost_currency,
-              provider_metadata: officialTask.provider_metadata,
-            }
-          : null,
-        approval: approval
-          ? {
-              review_id: approval.id,
-              reviewer_id: approval.reviewer_id,
-              reviewer_name: displayNameFor(reviewerProfiles, approval.reviewer_id),
-              approved_at: approval.created_at,
-              comments: approval.comments,
-            }
-          : null,
-        linked_assets: sceneAssets,
-      };
-    });
-
-    const willApproveNow =
-      parsed.data.approveImmediately && canApproveContent(role);
-    const initialStatus = willApproveNow ? "APPROVED" : "VALIDATING";
-
-    const productionBundle = {
-      schema_version: "1.0.0",
-      studio: "AI Animation Studio",
-      exported_at: nowIso,
-      export_version: nextVersion,
-      preset: {
-        id: presetDef.id,
-        label: presetDef.label,
-        format: presetDef.format,
-        resolution: presetDef.resolution,
-        destination: parsed.data.destination,
-      },
-      workspace_id: workspaceId,
-      project: {
-        id: project.id,
-        title: project.title,
-        format: project.format,
-        style: project.style,
-      },
-      episode: {
-        id: episode.id,
-        number: episode.number,
-        title: episode.title,
-        target_duration_sec: episode.target_duration_sec,
-        assembled_duration_sec: totalDurationSec,
-        creative_brief: parseCreativeBrief(episode.creative_brief),
-      },
-      approved_script: approvedScript
-        ? {
-            id: approvedScript.id,
-            version_number: approvedScript.version_number,
-            title: approvedScript.title,
-            status: approvedScript.status,
-            updated_at: approvedScript.updated_at,
-            content: approvedScript.content,
-          }
-        : null,
-      timeline: assembledTimeline,
-      economics: {
-        total_generation_tasks: tasks.length,
-        total_ai_cost_usd: Number(totalAiCostUsd.toFixed(6)),
-      },
-      compliance_checklist: {
-        rights_and_licenses_verified: true,
-        no_unauthorized_voice_or_likeness_cloning: true,
-        confirmed_by_user_id: user.id,
-        confirmed_at: nowIso,
-        editorial_notes: parsed.data.notes || null,
-      },
-      master_approval: willApproveNow
-        ? {
-            status: "APPROVED",
-            approved_by: user.id,
-            approved_at: nowIso,
-          }
-        : {
-            status: "VALIDATING",
-            approved_by: null,
-            approved_at: null,
-          },
-    };
-
-    const bundlePath = `${workspaceId}/exports/${episode.id}/export-v${nextVersion}-bundle.json`;
-    const masterPath = `${workspaceId}/exports/${episode.id}/export-v${nextVersion}-master-slate.svg`;
-
-    const bundleBytes = new Uint8Array(
-      Buffer.from(JSON.stringify(productionBundle, null, 2), "utf8"),
-    );
-    const masterSlateBytes = buildMasterSlateSvg({
-      projectTitle: project.title,
-      episodeNumber: episode.number,
-      episodeTitle: episode.title,
-      versionNumber: nextVersion,
-      presetLabel: presetDef.label,
-      resolution: presetDef.resolution,
+    return await insertExport(supabase, {
+      workspaceId,
+      userId: user.id,
+      project,
+      episode,
+      version,
+      source: "IN_APP",
       destination: parsed.data.destination,
-      totalDurationSec,
-      scriptVersion: approvedScript?.version_number ?? null,
-      scenes: assembledTimeline.map((sc) => ({
-        orderIndex: sc.order_index,
-        durationSec: sc.duration_sec,
-        description: sc.description || `Escena #${sc.order_index}`,
-        provider: sc.official_output?.provider ?? "manual",
-      })),
-      generatedAtIso: nowIso,
+      notes: parsed.data.notes,
+      plan,
+      external: null,
     });
-
-    const [bundleUpload, masterUpload] = await Promise.all([
-      supabase.storage
-        .from(STUDIO_ASSETS_BUCKET)
-        .upload(bundlePath, bundleBytes, {
-          contentType: "application/json",
-          upsert: true,
-        }),
-      supabase.storage
-        .from(STUDIO_ASSETS_BUCKET)
-        .upload(masterPath, masterSlateBytes, {
-          contentType: "image/svg+xml",
-          upsert: true,
-        }),
-    ]);
-
-    if (bundleUpload.error) {
-      return {
-        error: `Error guardando paquete JSON en studio-assets: ${bundleUpload.error.message}`,
-      };
-    }
-
-    if (masterUpload.error) {
-      await supabase.storage.from(STUDIO_ASSETS_BUCKET).remove([bundlePath]);
-      return {
-        error: `Error guardando master slate en studio-assets: ${masterUpload.error.message}`,
-      };
-    }
-
-    const metadataPayload = productionBundle as unknown as Json;
-
-    const { data: exportRow, error: insertError } = await supabase
-      .from("exports")
-      .insert({
-        workspace_id: workspaceId,
-        project_id: project.id,
-        episode_id: episode.id,
-        version_number: nextVersion,
-        preset: presetDef.id,
-        format: presetDef.format,
-        resolution: presetDef.resolution,
-        destination: parsed.data.destination,
-        status: initialStatus,
-        master_uri: masterPath,
-        bundle_uri: bundlePath,
-        duration_sec: totalDurationSec,
-        metadata: metadataPayload,
-        approved_by: willApproveNow ? user.id : null,
-        approved_at: willApproveNow ? nowIso : null,
-        created_by: user.id,
-      })
-      .select("*")
-      .single();
-
-    if (insertError || !exportRow) {
-      await supabase.storage
-        .from(STUDIO_ASSETS_BUCKET)
-        .remove([bundlePath, masterPath]);
-      return {
-        error: insertError?.message ?? "No se pudo registrar la exportación.",
-      };
-    }
-
-    if (willApproveNow) {
-      await supabase
-        .from("episodes")
-        .update({ status: "EXPORTED" })
-        .eq("id", episode.id)
-        .eq("project_id", project.id);
-
-      await supabase.from("reviews").insert({
-        workspace_id: workspaceId,
-        target_type: "EXPORT",
-        target_id: exportRow.id,
-        reviewer_id: user.id,
-        decision: "APPROVED",
-        severity: "INFO",
-        is_resolved: true,
-        comments: `Master de exportación v${nextVersion} (${presetDef.id}) aprobado y entregado.`,
-        created_by: user.id,
-      });
-
-      await logAuditEvent(supabase, {
-        workspaceId,
-        userId: user.id,
-        action: "EXPORT_COMPLETED",
-        entityType: "export",
-        entityId: exportRow.id,
-        metadata: {
-          project_id: project.id,
-          episode_id: episode.id,
-          episode_number: episode.number,
-          version_number: nextVersion,
-          preset: presetDef.id,
-          destination: parsed.data.destination,
-          duration_sec: totalDurationSec,
-          bundle_uri: bundlePath,
-          master_uri: masterPath,
-          status: "APPROVED",
-        },
-      });
-    } else {
-      await logAuditEvent(supabase, {
-        workspaceId,
-        userId: user.id,
-        action: "EXPORT_CREATED",
-        entityType: "export",
-        entityId: exportRow.id,
-        metadata: {
-          project_id: project.id,
-          episode_id: episode.id,
-          episode_number: episode.number,
-          version_number: nextVersion,
-          preset: presetDef.id,
-          destination: parsed.data.destination,
-          status: "VALIDATING",
-        },
-      });
-    }
-
-    revalidatePath("/dashboard");
-    revalidatePath("/dashboard/export");
-    revalidatePath(`/dashboard/projects/${project.id}/export`);
-    revalidatePath(`/dashboard/projects/${project.id}/episodes`);
-    revalidatePath(`/dashboard/projects/${project.id}/episodes/${episode.id}`);
-
-    return {
-      success: true,
-      exportId: exportRow.id,
-      versionNumber: nextVersion,
-    };
   } catch (err) {
-    if (err instanceof AuthorizationError) {
-      return { error: err.message };
-    }
-    return { error: "Error inesperado al ensamblar la exportación." };
+    if (err instanceof AuthorizationError) return { error: err.message };
+    return { error: "Error inesperado al preparar la exportación." };
+  }
+}
+
+async function insertExport(
+  supabase: Awaited<ReturnType<typeof requireProjectAccess>>["supabase"],
+  input: {
+    workspaceId: string;
+    userId: string;
+    project: Tables<"projects">;
+    episode: Tables<"episodes">;
+    version: number;
+    source: "IN_APP" | "EXTERNAL";
+    destination: string;
+    notes: string;
+    plan: Awaited<ReturnType<typeof buildEpisodeExportPlan>>;
+    external: { master_uri: string; srt_uri: string | null; vtt_uri: string | null } | null;
+  },
+): Promise<ExportActionResult> {
+  const { workspaceId, project, episode, version, plan } = input;
+  const nowIso = new Date().toISOString();
+  const bundle = {
+    ...plan.bundle,
+    export: {
+      version,
+      source: input.source,
+      destination: input.destination,
+      preset: MASTER_16_9.id,
+      deliverables: ["MASTER_16_9", "VERTICAL_9_16", "SRT", "WEBVTT", "THUMBNAIL", "COVER", "PRODUCTION_BUNDLE"],
+    },
+    compliance: {
+      rights_and_licenses_verified: true,
+      no_unauthorized_voice_or_likeness_cloning: true,
+      confirmed_by_user_id: input.userId,
+      confirmed_at: nowIso,
+      editorial_notes: input.notes || null,
+    },
+  };
+
+  const bundlePath = `${workspaceId}/exports/${episode.id}/v${version}/paquete-produccion.json`;
+  const { error: uploadError } = await supabase.storage
+    .from(STUDIO_ASSETS_BUCKET)
+    .upload(bundlePath, Buffer.from(JSON.stringify(bundle, null, 2), "utf8"), {
+      contentType: "application/json",
+      upsert: true,
+    });
+  if (uploadError) {
+    return { error: `No se pudo guardar el paquete de producción: ${uploadError.message}` };
+  }
+
+  const { data: row, error: insertError } = await supabase
+    .from("exports")
+    .insert({
+      workspace_id: workspaceId,
+      project_id: project.id,
+      episode_id: episode.id,
+      version_number: version,
+      preset: MASTER_16_9.id,
+      format: MASTER_16_9.format,
+      resolution: MASTER_16_9.resolution,
+      destination: input.destination,
+      status: "PENDING",
+      source: input.source,
+      bundle_uri: bundlePath,
+      duration_sec: Math.round(plan.totalDurationSec),
+      metadata: {
+        plan: {
+          segments: plan.segments,
+          target_duration_sec: plan.targetDurationSec,
+          checklist: plan.checklist,
+        },
+        external: input.external,
+        compliance: bundle.compliance,
+        notes: input.notes || null,
+      } as unknown as Json,
+      created_by: input.userId,
+    })
+    .select("id, version_number")
+    .single();
+
+  if (insertError || !row) {
+    await supabase.storage.from(STUDIO_ASSETS_BUCKET).remove([bundlePath]);
+    const conflict = insertError?.code === "23505";
+    return {
+      error: conflict
+        ? "Otra persona creó una exportación de este episodio al mismo tiempo. Vuelve a intentarlo."
+        : insertError?.message ?? "No se pudo registrar la exportación.",
+    };
+  }
+
+  await logAuditEvent(supabase, {
+    workspaceId,
+    userId: input.userId,
+    action: "EXPORT_CREATED",
+    entityType: "export",
+    entityId: row.id,
+    metadata: {
+      project_id: project.id,
+      episode_id: episode.id,
+      episode_number: episode.number,
+      version_number: version,
+      source: input.source,
+      destination: input.destination,
+      status: "PENDING",
+    },
+  });
+
+  await scheduleExportPipeline(supabase, row.id, input.userId);
+  revalidateExportPaths(project.id, episode.id);
+  return { success: true, exportId: row.id, versionNumber: version, checklist: plan.checklist };
+}
+
+/**
+ * Carga directa del master terminado fuera del estudio (Clipchamp) y de sus
+ * subtítulos (PD-04). Devuelve una URL firmada para la ruta que decide el servidor.
+ */
+export async function requestExportUploadAction(input: {
+  projectId: string;
+  episodeId: string;
+  kind: "master" | "srt" | "vtt";
+  filename: string;
+  size: number;
+}): Promise<ExportActionResult & { path?: string; signedUrl?: string; contentType?: string }> {
+  const ids = z
+    .object({ projectId: z.string().uuid(), episodeId: z.string().uuid() })
+    .safeParse(input);
+  if (!ids.success) return { error: "Datos inválidos." };
+
+  const resolved = resolveMediaForAssetType(input.kind === "master" ? "VIDEO" : "SUBTITLE", input.filename, input.size);
+  if (resolved.error || !resolved.media) return { error: resolved.error ?? "Archivo no permitido." };
+  if (input.kind !== "master" && resolved.media.extension !== input.kind) {
+    return { error: `Se esperaba un archivo .${input.kind}.` };
+  }
+
+  try {
+    const { supabase, workspaceId, project } = await requireProjectAccess(input.projectId, EXPORT_ROLES);
+    const { episode, error } = await loadExportableEpisode(supabase, project.id, input.episodeId);
+    if (!episode) return { error };
+
+    const path = `${workspaceId}/exports/${episode.id}/externo/${Date.now()}-${crypto.randomUUID().slice(0, 8)}-${sanitizeFilename(input.filename)}`;
+    const { ticket, error: ticketError } = await createUploadTicket(supabase, path, resolved.media.contentType);
+    if (!ticket) return { error: ticketError };
+    return { success: true, path: ticket.path, signedUrl: ticket.signedUrl, contentType: ticket.contentType };
+  } catch (err) {
+    if (err instanceof AuthorizationError) return { error: err.message };
+    return { error: "Error inesperado al preparar la carga." };
   }
 }
 
 /**
- * Aprueba una exportación en estado `VALIDATING`, pasa el episodio a `EXPORTED`
- * y registra `EXPORT_COMPLETED` en `audit_logs` (solo PRODUCER_ADMIN / CREATIVE_DIRECTOR).
+ * Registra un master externo ya subido: lo valida con ffprobe y genera los
+ * mismos derivados que el ensamble del estudio (vertical, subtítulos, miniaturas).
  */
-export async function approveExportMasterAction(input: {
+export async function registerExternalMasterAction(input: {
   projectId: string;
-  exportId: string;
+  episodeId: string;
+  destination: "INTERNAL_MASTER" | "YOUTUBE" | "TIKTOK_REELS";
+  masterPath: string;
+  srtPath?: string;
+  vttPath?: string;
+  rightsConfirmed: boolean;
+  noCloningConfirmed: boolean;
+  notes?: string;
 }): Promise<ExportActionResult> {
-  const parsed = approveExportSchema.safeParse(input);
+  const parsed = externalMasterSchema.safeParse(input);
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Datos inválidos." };
   }
@@ -609,89 +353,208 @@ export async function approveExportMasterAction(input: {
   try {
     const { supabase, user, workspaceId, project } = await requireProjectAccess(
       parsed.data.projectId,
-      APPROVAL_ROLES,
+      EXPORT_ROLES,
     );
+    const { episode, error } = await loadExportableEpisode(supabase, project.id, parsed.data.episodeId);
+    if (!episode) return { error };
 
-    const { data: exportRow } = await supabase
-      .from("exports")
-      .select("*")
-      .eq("id", parsed.data.exportId)
-      .eq("project_id", project.id)
-      .maybeSingle();
-
-    if (!exportRow) {
-      return { error: "Exportación no encontrada." };
+    const prefix = `${workspaceId}/exports/${episode.id}/externo/`;
+    const files: Array<[string, "VIDEO" | "SUBTITLE"]> = [[parsed.data.masterPath, "VIDEO"]];
+    if (parsed.data.srtPath) files.push([parsed.data.srtPath, "SUBTITLE"]);
+    if (parsed.data.vttPath) files.push([parsed.data.vttPath, "SUBTITLE"]);
+    for (const [path, type] of files) {
+      if (!path.startsWith(prefix) || path.includes("..")) {
+        return { error: "La ruta del archivo no corresponde a este episodio. Vuelve a subirlo." };
+      }
+      const resolved = resolveMediaForAssetType(type, path, 1);
+      if (!resolved.media) return { error: resolved.error ?? "Archivo no permitido." };
+      const check = await verifyUploadedObject(supabase, path, {
+        contentType: resolved.media.contentType,
+        maxBytes: resolved.media.maxBytes,
+      });
+      if (check.error) return { error: check.error };
     }
 
-    if (exportRow.status === "APPROVED") {
-      return { success: true, exportId: exportRow.id };
+    const version = await nextExportVersion(supabase, episode.id);
+    const plan = await buildEpisodeExportPlan(supabase, { workspaceId, project, episode, exportVersion: version });
+    // El master externo ya trae imagen y voz: no aplican los puntos de ensamble.
+    const checks = plan.checklist.checks.filter((c) => c.id !== "official_outputs" && c.id !== "dialogue_audio");
+    const checklist = { passed: checks.every((c) => c.passed), checks };
+    if (!checklist.passed) {
+      return { error: `La lista de verificación no pasó: ${describeFailedChecks(checklist)}`, checklist };
     }
 
-    const nowIso = new Date().toISOString();
-    const { error: updateErr } = await supabase
-      .from("exports")
-      .update({
-        status: "APPROVED",
-        approved_by: user.id,
-        approved_at: nowIso,
-      })
-      .eq("id", exportRow.id);
-
-    if (updateErr) {
-      return { error: updateErr.message };
-    }
-
-    await supabase
-      .from("episodes")
-      .update({ status: "EXPORTED" })
-      .eq("id", exportRow.episode_id)
-      .eq("project_id", project.id);
-
-    await supabase.from("reviews").insert({
-      workspace_id: workspaceId,
-      target_type: "EXPORT",
-      target_id: exportRow.id,
-      reviewer_id: user.id,
-      decision: "APPROVED",
-      severity: "INFO",
-      is_resolved: true,
-      comments: `Master de exportación v${exportRow.version_number} (${exportRow.preset}) aprobado para distribución.`,
-      created_by: user.id,
+    return await insertExport(supabase, {
+      workspaceId,
+      userId: user.id,
+      project,
+      episode,
+      version,
+      source: "EXTERNAL",
+      destination: parsed.data.destination,
+      notes: parsed.data.notes,
+      plan: { ...plan, checklist },
+      external: {
+        master_uri: parsed.data.masterPath,
+        srt_uri: parsed.data.srtPath || null,
+        vtt_uri: parsed.data.vttPath || null,
+      },
     });
+  } catch (err) {
+    if (err instanceof AuthorizationError) return { error: err.message };
+    return { error: "Error inesperado al registrar el master externo." };
+  }
+}
+
+/**
+ * Paquete de edición para terminar en Clipchamp (PD-04): línea de tiempo con
+ * enlaces temporales a cada visual y voz aprobados, más subtítulos.
+ */
+export async function exportEditPackageAction(input: {
+  projectId: string;
+  episodeId: string;
+}): Promise<ExportActionResult> {
+  const ids = z.object({ projectId: z.string().uuid(), episodeId: z.string().uuid() }).safeParse(input);
+  if (!ids.success) return { error: "Datos inválidos." };
+
+  try {
+    const { supabase, user, workspaceId, project } = await requireProjectAccess(input.projectId, EXPORT_ROLES);
+    const { episode, error } = await loadExportableEpisode(supabase, project.id, input.episodeId);
+    if (!episode) return { error };
+
+    const plan = await buildEpisodeExportPlan(supabase, { workspaceId, project, episode, exportVersion: 0 });
+    const paths = plan.segments.flatMap((s) => [s.visual?.uri, s.audio?.uri]).filter((p): p is string => Boolean(p));
+    const expiresIn = 7 * 24 * 3600;
+    const { data: signed } = paths.length
+      ? await supabase.storage.from(STUDIO_ASSETS_BUCKET).createSignedUrls([...new Set(paths)], expiresIn)
+      : { data: [] };
+    const urlByPath = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]));
+    const cues = buildSubtitleCues(plan.segments.map((s) => ({ durationSec: s.durationSec, dialogue: s.dialogue })));
+
+    let cursor = 0;
+    const editPackage = {
+      kind: "EDIT_PACKAGE",
+      generated_at: new Date().toISOString(),
+      links_expire_at: new Date(Date.now() + expiresIn * 1000).toISOString(),
+      target: "Clipchamp (u otro editor): importa los clips en orden, agrega gráficos de marca y exporta MP4 1920×1080 30 fps. Después súbelo como master externo.",
+      episode: { id: episode.id, number: episode.number, title: episode.title, target_duration_sec: episode.target_duration_sec },
+      timeline: plan.segments.map((s) => {
+        const item = {
+          order_index: s.orderIndex,
+          start_sec: cursor,
+          duration_sec: s.durationSec,
+          dialogue: s.dialogue,
+          visual: s.visual ? { path: s.visual.uri, url: urlByPath.get(s.visual.uri) ?? null, content_type: s.visual.contentType } : null,
+          voice: s.audio ? { path: s.audio.uri, url: urlByPath.get(s.audio.uri) ?? null, content_type: s.audio.contentType } : null,
+        };
+        cursor += s.durationSec;
+        return item;
+      }),
+      subtitles: { language: SUBTITLE_LANGUAGE, srt: toSrt(cues), vtt: toWebVtt(cues, SUBTITLE_LANGUAGE) },
+      checklist: plan.checklist,
+      traceability: plan.bundle,
+    };
+
+    const path = `${workspaceId}/exports/${episode.id}/paquetes-edicion/${Date.now()}-paquete-edicion.json`;
+    const { error: uploadError } = await supabase.storage
+      .from(STUDIO_ASSETS_BUCKET)
+      .upload(path, Buffer.from(JSON.stringify(editPackage, null, 2), "utf8"), {
+        contentType: "application/json",
+        upsert: false,
+      });
+    if (uploadError) return { error: `No se pudo guardar el paquete de edición: ${uploadError.message}` };
+
+    const { data: link } = await supabase.storage
+      .from(STUDIO_ASSETS_BUCKET)
+      .createSignedUrl(path, 600, { download: `EP${episode.number}-paquete-edicion.json` });
 
     await logAuditEvent(supabase, {
       workspaceId,
       userId: user.id,
-      action: "EXPORT_COMPLETED",
-      entityType: "export",
-      entityId: exportRow.id,
-      metadata: {
-        project_id: project.id,
-        episode_id: exportRow.episode_id,
-        version_number: exportRow.version_number,
-        preset: exportRow.preset,
-        destination: exportRow.destination,
-        status: "APPROVED",
-      },
+      action: "EDIT_PACKAGE_EXPORTED",
+      entityType: "episode",
+      entityId: episode.id,
+      metadata: { project_id: project.id, path, scenes: plan.segments.length },
     });
 
-    revalidatePath("/dashboard");
-    revalidatePath("/dashboard/export");
-    revalidatePath(`/dashboard/projects/${project.id}/export`);
-    revalidatePath(`/dashboard/projects/${project.id}/episodes`);
-    revalidatePath(
-      `/dashboard/projects/${project.id}/episodes/${exportRow.episode_id}`,
-    );
-
-    return {
-      success: true,
-      exportId: exportRow.id,
-      versionNumber: exportRow.version_number,
-    };
+    return { success: true, url: link?.signedUrl, checklist: plan.checklist };
   } catch (err) {
-    if (err instanceof AuthorizationError) {
-      return { error: err.message };
+    if (err instanceof AuthorizationError) return { error: err.message };
+    return { error: "Error inesperado al generar el paquete de edición." };
+  }
+}
+
+/**
+ * Aprueba un master en VALIDATING que pasó la validación automática. La RPC
+ * aprueba, pasa el episodio a EXPORTED, registra la revisión y audita (atómico).
+ */
+export async function approveExportMasterAction(input: {
+  projectId: string;
+  exportId: string;
+  comments?: string;
+}): Promise<ExportActionResult> {
+  const parsed = idsSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Datos inválidos." };
+  }
+
+  try {
+    const { supabase, project } = await requireProjectAccess(parsed.data.projectId, APPROVAL_ROLES);
+    const { data: row } = await supabase
+      .from("exports")
+      .select("id, episode_id, version_number")
+      .eq("id", parsed.data.exportId)
+      .eq("project_id", project.id)
+      .maybeSingle();
+    if (!row) return { error: "Exportación no encontrada." };
+
+    const { error } = await supabase.rpc("approve_export", {
+      p_export_id: row.id,
+      p_comments: input.comments?.trim() || null,
+    });
+    if (error) return { error: error.message };
+
+    revalidateExportPaths(project.id, row.episode_id);
+    return { success: true, exportId: row.id, versionNumber: row.version_number };
+  } catch (err) {
+    if (err instanceof AuthorizationError) return { error: err.message };
+    return { error: "Error inesperado al aprobar el master." };
+  }
+}
+
+/**
+ * Vista previa para quien aprueba: enlace corto al master o a un derivado de
+ * una exportación en validación. Las aprobadas se descargan por la ruta
+ * auditada `/api/exports/[id]/download`.
+ */
+export async function getExportPreviewUrlAction(input: {
+  projectId: string;
+  exportId: string;
+  file: string;
+}): Promise<ExportActionResult> {
+  const parsed = idsSchema.safeParse(input);
+  if (!parsed.success) return { error: "Datos inválidos." };
+
+  try {
+    const { supabase, project } = await requireProjectAccess(parsed.data.projectId, APPROVAL_ROLES);
+    const { data: row } = await supabase
+      .from("exports")
+      .select("status, metadata")
+      .eq("id", parsed.data.exportId)
+      .eq("project_id", project.id)
+      .maybeSingle();
+    if (!row) return { error: "Exportación no encontrada." };
+    if (row.status !== "VALIDATING" && row.status !== "FAILED") {
+      return { error: "La vista previa es para exportaciones en validación." };
     }
-    return { error: "Error inesperado al aprobar el master de exportación." };
+    const files = ((row.metadata as Record<string, unknown> | null)?.files ?? {}) as Record<string, string>;
+    const path = files[input.file];
+    if (!path) return { error: "Ese archivo no existe en esta exportación." };
+    const { data } = await supabase.storage.from(STUDIO_ASSETS_BUCKET).createSignedUrl(path, 600);
+    if (!data?.signedUrl) return { error: "No se pudo generar la vista previa." };
+    return { success: true, url: data.signedUrl };
+  } catch (err) {
+    if (err instanceof AuthorizationError) return { error: err.message };
+    return { error: "Error inesperado al abrir la vista previa." };
   }
 }

@@ -12,6 +12,8 @@ import {
 import { loadExportCenterData } from "@/lib/export/queries";
 
 export const dynamic = "force-dynamic";
+// El ensamble con FFmpeg corre en after() dentro de la misma función.
+export const maxDuration = 300;
 
 export default async function ProjectExportCenterPage({
   params,

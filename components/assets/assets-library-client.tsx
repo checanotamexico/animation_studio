@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Box,
@@ -34,6 +35,9 @@ import {
   parseVoiceConfig,
   type LicenseOrigin,
 } from "@/lib/domain/metadata";
+import { isVideoFormat } from "@/lib/domain/media";
+import { setCharacterStatusAction } from "@/app/actions/assets";
+import { CreateCharacterDialog } from "@/components/assets/create-character-dialog";
 import type { AssetStatus, AssetType, Tables } from "@/types/database";
 
 export interface AssetGroupSummary {
@@ -66,12 +70,41 @@ export function AssetsLibraryClient({
   characters,
   assetGroups,
   characterAssetCounts,
+  characterVersions,
+  canEdit,
+  canApprove,
 }: {
   projectId: string;
   characters: Tables<"characters">[];
   assetGroups: AssetGroupSummary[];
   characterAssetCounts: Record<string, number>;
+  characterVersions: Record<string, Tables<"character_versions">[]>;
+  canEdit: boolean;
+  canApprove: boolean;
 }) {
+  const router = useRouter();
+  const [isStatusPending, startStatusTransition] = useTransition();
+  const [statusError, setStatusError] = useState<string | null>(null);
+
+  function changeCharacterStatus(
+    characterId: string,
+    status: "APPROVED" | "DRAFT",
+  ) {
+    setStatusError(null);
+    startStatusTransition(async () => {
+      const result = await setCharacterStatusAction({
+        projectId,
+        characterId,
+        status,
+      });
+      if (result.error) {
+        setStatusError(result.error);
+        return;
+      }
+      router.refresh();
+    });
+  }
+
   const [activeTab, setActiveTab] = useState<"assets" | "characters">("assets");
   const [typeFilter, setTypeFilter] = useState<"ALL" | AssetType>("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | AssetStatus>("ALL");
@@ -203,6 +236,14 @@ export function AssetsLibraryClient({
                           alt={group.name}
                           className="h-full w-full object-cover"
                         />
+                      ) : group.latestSignedUrl &&
+                        isVideoFormat(latest.format) ? (
+                        <video
+                          src={group.latestSignedUrl}
+                          muted
+                          preload="metadata"
+                          className="h-full w-full object-cover"
+                        />
                       ) : isAudioFormat(latest.format) ? (
                         <div className="flex flex-col items-center gap-2 text-sky-300">
                           <FileAudio className="h-10 w-10" />
@@ -241,8 +282,8 @@ export function AssetsLibraryClient({
                             variant="success"
                             className="bg-emerald-950/90 font-mono text-[10px]"
                           >
-                            <CheckCircle2 className="mr-1 h-3 w-3" />
-                            v{group.approvedVersionNumber} APPROVED
+                            <CheckCircle2 className="mr-1 h-3 w-3" />v
+                            {group.approvedVersionNumber} APPROVED
                           </Badge>
                         </div>
                       )}
@@ -284,7 +325,12 @@ export function AssetsLibraryClient({
                         </p>
                       </div>
 
-                      <Button asChild size="sm" variant="outline" className="w-full">
+                      <Button
+                        asChild
+                        size="sm"
+                        variant="outline"
+                        className="w-full"
+                      >
                         <Link
                           href={`/dashboard/projects/${projectId}/assets/${group.assetGroupId}`}
                         >
@@ -317,97 +363,202 @@ export function AssetsLibraryClient({
               </CardContent>
             </Card>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              {characters.map((ch) => {
-                const traits = parseLockedTraits(ch.locked_traits);
-                const voice = parseVoiceConfig(ch.voice_config);
-                const assetCount = characterAssetCounts[ch.id] ?? 0;
+            <div className="space-y-3">
+              {statusError && (
+                <p
+                  role="alert"
+                  className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive"
+                >
+                  {statusError}
+                </p>
+              )}
+              <div className="grid gap-4 md:grid-cols-2">
+                {characters.map((ch) => {
+                  const traits = parseLockedTraits(ch.locked_traits);
+                  const voice = parseVoiceConfig(ch.voice_config);
+                  const assetCount = characterAssetCounts[ch.id] ?? 0;
 
-                return (
-                  <Card key={ch.id}>
-                    <CardHeader className="pb-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <CardTitle className="text-base">{ch.name}</CardTitle>
-                          <CardDescription className="text-xs">
-                            {assetCount}{" "}
-                            {assetCount === 1
-                              ? "versión de activo asociada"
-                              : "versiones de activos asociadas"}
-                          </CardDescription>
+                  return (
+                    <Card key={ch.id}>
+                      <CardHeader className="pb-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <CardTitle className="text-base">
+                              {ch.name}
+                            </CardTitle>
+                            <CardDescription className="text-xs">
+                              {assetCount}{" "}
+                              {assetCount === 1
+                                ? "versión de activo asociada"
+                                : "versiones de activos asociadas"}
+                            </CardDescription>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            <Badge
+                              variant="outline"
+                              className="font-mono text-[10px]"
+                            >
+                              v{ch.version_number}
+                            </Badge>
+                            <Badge
+                              variant={
+                                ch.status === "APPROVED"
+                                  ? "success"
+                                  : "secondary"
+                              }
+                              className="text-[10px]"
+                            >
+                              {ch.status === "APPROVED"
+                                ? "Aprobada"
+                                : "Borrador"}
+                            </Badge>
+                            <Badge
+                              variant="default"
+                              className="font-mono text-[10px]"
+                            >
+                              <Lock className="mr-1 h-3 w-3" />
+                              Rasgos Bloqueados
+                            </Badge>
+                          </div>
                         </div>
-                        <Badge variant="default" className="font-mono text-[10px]">
-                          <Lock className="mr-1 h-3 w-3" />
-                          Rasgos Bloqueados
-                        </Badge>
-                      </div>
-                    </CardHeader>
+                        <div className="flex flex-wrap items-center gap-2 pt-2">
+                          <CreateCharacterDialog
+                            projectId={projectId}
+                            disabled={!canEdit}
+                            character={ch}
+                          />
+                          {canApprove && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={
+                                ch.status === "APPROVED" ? "outline" : "default"
+                              }
+                              disabled={isStatusPending}
+                              onClick={() =>
+                                changeCharacterStatus(
+                                  ch.id,
+                                  ch.status === "APPROVED"
+                                    ? "DRAFT"
+                                    : "APPROVED",
+                                )
+                              }
+                            >
+                              {ch.status === "APPROVED" ? (
+                                "Reabrir ficha"
+                              ) : (
+                                <>
+                                  <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+                                  Aprobar ficha v{ch.version_number}
+                                </>
+                              )}
+                            </Button>
+                          )}
+                        </div>
+                      </CardHeader>
 
-                    <CardContent className="space-y-3 text-xs">
-                      <div className="space-y-2 rounded-lg border border-border bg-background/50 p-3">
-                        <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-indigo-300">
-                          <Palette className="h-3.5 w-3.5" />
-                          Identidad Visual Bloqueada
-                        </p>
-                        <div className="space-y-1">
-                          <p>
-                            <span className="text-muted-foreground">
-                              Paleta:{" "}
-                            </span>
-                            <span className="text-foreground">
-                              {traits.color_palette || "—"}
-                            </span>
+                      <CardContent className="space-y-3 text-xs">
+                        <div className="space-y-2 rounded-lg border border-border bg-background/50 p-3">
+                          <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-indigo-300">
+                            <Palette className="h-3.5 w-3.5" />
+                            Identidad Visual Bloqueada
                           </p>
-                          <p>
-                            <span className="text-muted-foreground">
-                              Vestimenta base:{" "}
-                            </span>
-                            <span className="text-foreground">
-                              {traits.base_outfit || "—"}
-                            </span>
-                          </p>
-                          <p>
-                            <span className="text-muted-foreground">
-                              Estilo:{" "}
-                            </span>
-                            <span className="text-foreground">
-                              {traits.visual_style || "—"}
-                            </span>
-                          </p>
-                          {traits.do_not_change && (
-                            <p className="pt-1 text-amber-200/90">
-                              <span className="font-semibold">
-                                Continuidad:{" "}
+                          <div className="space-y-1">
+                            <p>
+                              <span className="text-muted-foreground">
+                                Paleta:{" "}
                               </span>
-                              {traits.do_not_change}
+                              <span className="text-foreground">
+                                {traits.color_palette || "—"}
+                              </span>
+                            </p>
+                            <p>
+                              <span className="text-muted-foreground">
+                                Vestimenta base:{" "}
+                              </span>
+                              <span className="text-foreground">
+                                {traits.base_outfit || "—"}
+                              </span>
+                            </p>
+                            <p>
+                              <span className="text-muted-foreground">
+                                Estilo:{" "}
+                              </span>
+                              <span className="text-foreground">
+                                {traits.visual_style || "—"}
+                              </span>
+                            </p>
+                            {traits.do_not_change && (
+                              <p className="pt-1 text-amber-200/90">
+                                <span className="font-semibold">
+                                  Continuidad:{" "}
+                                </span>
+                                {traits.do_not_change}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5 rounded-lg border border-border bg-background/50 p-3">
+                          <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-sky-300">
+                            <Mic className="h-3.5 w-3.5" />
+                            Configuración de Voz
+                          </p>
+                          <p>
+                            <span className="text-muted-foreground">
+                              Tono:{" "}
+                            </span>
+                            <span className="text-foreground">
+                              {voice.tone || "—"}
+                            </span>
+                            {voice.pace ? ` · Ritmo: ${voice.pace}` : ""}
+                            {voice.accent ? ` · ${voice.accent}` : ""}
+                          </p>
+                          {voice.reference_notes && (
+                            <p className="text-muted-foreground">
+                              Notas: {voice.reference_notes}
                             </p>
                           )}
                         </div>
-                      </div>
 
-                      <div className="space-y-1.5 rounded-lg border border-border bg-background/50 p-3">
-                        <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-sky-300">
-                          <Mic className="h-3.5 w-3.5" />
-                          Configuración de Voz
-                        </p>
-                        <p>
-                          <span className="text-muted-foreground">Tono: </span>
-                          <span className="text-foreground">
-                            {voice.tone || "—"}
-                          </span>
-                          {voice.pace ? ` · Ritmo: ${voice.pace}` : ""}
-                          {voice.accent ? ` · ${voice.accent}` : ""}
-                        </p>
-                        {voice.reference_notes && (
+                        {ch.description && (
                           <p className="text-muted-foreground">
-                            Notas: {voice.reference_notes}
+                            {ch.description}
                           </p>
                         )}
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
+
+                        <details className="rounded-lg border border-border bg-background/50 p-3">
+                          <summary className="cursor-pointer font-semibold uppercase tracking-wider text-[10px] text-muted-foreground">
+                            Historial de versiones (
+                            {(characterVersions[ch.id] ?? []).length})
+                          </summary>
+                          <ul className="mt-2 space-y-1">
+                            {(characterVersions[ch.id] ?? []).map((version) => (
+                              <li
+                                key={version.id}
+                                className="flex items-center justify-between gap-2"
+                              >
+                                <span className="font-mono">
+                                  v{version.version_number}
+                                </span>
+                                <span className="text-muted-foreground">
+                                  {version.status === "APPROVED"
+                                    ? "Aprobada"
+                                    : "Borrador"}
+                                  {" · "}
+                                  {new Date(version.created_at).toLocaleString(
+                                    "es-MX",
+                                  )}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>

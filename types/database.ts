@@ -40,7 +40,21 @@ export type SceneStatus =
   | "CHANGES_REQUESTED"
   | "APPROVED";
 
-export type AssetType = "CHARACTER" | "SET" | "PROP" | "AUDIO" | "RENDER";
+export type AssetType =
+  | "CHARACTER"
+  | "SET"
+  | "PROP"
+  | "AUDIO"
+  | "RENDER"
+  | "VIDEO"
+  | "MODEL_3D"
+  | "RIG"
+  | "SUBTITLE"
+  | "OTHER";
+
+export type CharacterStatus = "DRAFT" | "APPROVED";
+
+export type ExportSource = "IN_APP" | "EXTERNAL";
 
 export type AssetStatus = "DRAFT" | "IN_REVIEW" | "APPROVED" | "OBSOLETE";
 
@@ -403,6 +417,11 @@ export type Database = {
           name: string;
           locked_traits: Json;
           voice_config: Json;
+          description: string | null;
+          version_number: number;
+          status: CharacterStatus;
+          approved_by: string | null;
+          approved_at: string | null;
           created_at: string;
           updated_at: string;
           created_by: string | null;
@@ -413,6 +432,11 @@ export type Database = {
           name: string;
           locked_traits?: Json;
           voice_config?: Json;
+          description?: string | null;
+          version_number?: number;
+          status?: CharacterStatus;
+          approved_by?: string | null;
+          approved_at?: string | null;
           created_at?: string;
           updated_at?: string;
           created_by?: string | null;
@@ -423,6 +447,11 @@ export type Database = {
           name?: string;
           locked_traits?: Json;
           voice_config?: Json;
+          description?: string | null;
+          version_number?: number;
+          status?: CharacterStatus;
+          approved_by?: string | null;
+          approved_at?: string | null;
           created_at?: string;
           updated_at?: string;
           created_by?: string | null;
@@ -788,6 +817,24 @@ export type Database = {
           },
         ];
       };
+      character_versions: {
+        Row: {
+          id: string;
+          character_id: string;
+          project_id: string;
+          version_number: number;
+          name: string;
+          description: string | null;
+          locked_traits: Json;
+          voice_config: Json;
+          status: CharacterStatus;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       exports: {
         Row: {
           id: string;
@@ -804,6 +851,11 @@ export type Database = {
           bundle_uri: string | null;
           duration_sec: number;
           metadata: Json;
+          source: ExportSource;
+          checksum_sha256: string | null;
+          technical_metadata: Json;
+          validation: Json;
+          failure_reason: string | null;
           approved_by: string | null;
           approved_at: string | null;
           created_by: string | null;
@@ -825,6 +877,11 @@ export type Database = {
           bundle_uri?: string | null;
           duration_sec?: number;
           metadata?: Json;
+          source?: ExportSource;
+          checksum_sha256?: string | null;
+          technical_metadata?: Json;
+          validation?: Json;
+          failure_reason?: string | null;
           approved_by?: string | null;
           approved_at?: string | null;
           created_by?: string | null;
@@ -846,6 +903,11 @@ export type Database = {
           bundle_uri?: string | null;
           duration_sec?: number;
           metadata?: Json;
+          source?: ExportSource;
+          checksum_sha256?: string | null;
+          technical_metadata?: Json;
+          validation?: Json;
+          failure_reason?: string | null;
           approved_by?: string | null;
           approved_at?: string | null;
           created_by?: string | null;
@@ -1136,6 +1198,18 @@ export type Database = {
       reorder_scenes: {
         Args: { p_episode_id: string; p_ordered_ids: string[] };
         Returns: undefined;
+      };
+      asset_consent_problem: {
+        Args: { p_license_info: Json };
+        Returns: string | null;
+      };
+      approve_export: {
+        Args: { p_export_id: string; p_comments?: string | null };
+        Returns: Json;
+      };
+      record_export_download: {
+        Args: { p_export_id: string; p_file: string };
+        Returns: string;
       };
     };
     Enums: {

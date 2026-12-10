@@ -43,6 +43,12 @@ export interface LicenseInfo {
   source_attribution: string;
   consent_confirmed: boolean;
   consent_notes?: string;
+  /** WP-4.5: voz o imagen de una persona real (actor, locutor, invitado). */
+  represents_real_person: boolean;
+  consent_document_uri?: string;
+  consent_scope?: string;
+  /** Fecha ISO (AAAA-MM-DD); vacío = sin vencimiento. */
+  consent_valid_until?: string;
 }
 
 export const LICENSE_ORIGIN_LABELS: Record<LicenseOrigin, string> = {
@@ -54,18 +60,6 @@ export const LICENSE_ORIGIN_LABELS: Record<LicenseOrigin, string> = {
 };
 
 export const STUDIO_ASSETS_BUCKET = "studio-assets";
-
-export const ALLOWED_ASSET_MIME_TYPES = [
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  "audio/wav",
-  "audio/x-wav",
-  "audio/mpeg",
-  "audio/mp3",
-] as const;
-
-export const MAX_ASSET_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
 
 export const EPISODE_STATUS_ORDER: EpisodeStatus[] = [
   "DRAFT",
@@ -91,6 +85,11 @@ export const ASSET_TYPE_LABELS: Record<AssetType, string> = {
   PROP: "Prop / Objeto",
   AUDIO: "Audio / Voz",
   RENDER: "Render",
+  VIDEO: "Video / Clip",
+  MODEL_3D: "Modelo 3D",
+  RIG: "Rig",
+  SUBTITLE: "Subtítulos",
+  OTHER: "Otro",
 };
 
 export const ASSET_STATUS_LABELS: Record<AssetStatus, string> = {
@@ -171,7 +170,43 @@ export function parseLicenseInfo(value: Json | null | undefined): LicenseInfo {
     source_attribution: asString(obj.source_attribution),
     consent_confirmed: Boolean(obj.consent_confirmed),
     consent_notes: asString(obj.consent_notes) || undefined,
+    represents_real_person: obj.represents_real_person === true,
+    consent_document_uri: asString(obj.consent_document_uri) || undefined,
+    consent_scope: asString(obj.consent_scope) || undefined,
+    consent_valid_until: asString(obj.consent_valid_until) || undefined,
   };
+}
+
+/**
+ * Espejo en TypeScript de `public.asset_consent_problem` (WP-4.5): devuelve
+ * el motivo por el que el activo no puede aprobarse, o null si está en regla.
+ */
+export function consentProblem(
+  value: Json | null | undefined,
+  today: string = new Date().toISOString().slice(0, 10),
+): string | null {
+  const obj = asObject(value);
+  if (obj.consent_confirmed === false) {
+    return "licencia y consentimiento sin confirmar";
+  }
+  if (obj.represents_real_person === true) {
+    if (!asString(obj.consent_document_uri).trim()) {
+      return "falta el documento de consentimiento de la persona real";
+    }
+    if (!asString(obj.consent_scope).trim()) {
+      return "falta el alcance del consentimiento";
+    }
+    const until = asString(obj.consent_valid_until).trim();
+    if (until) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(until)) {
+        return "la vigencia del consentimiento no es una fecha válida";
+      }
+      if (until < today) {
+        return `el consentimiento venció el ${until}`;
+      }
+    }
+  }
+  return null;
 }
 
 export function formatDuration(seconds: number | null | undefined): string {

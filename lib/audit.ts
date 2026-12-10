@@ -61,6 +61,13 @@ export type AuditAction =
   | "SCENE_PLAN_CHANGES_REQUESTED"
   | "ASSET_CHANGES_REQUESTED"
   | "SCRIPT_CHANGES_REQUESTED"
+  // S4: exportación y personajes
+  | "EXPORT_VALIDATED"
+  | "EXPORT_FAILED"
+  | "EXPORT_DOWNLOADED"
+  | "EDIT_PACKAGE_EXPORTED"
+  | "CHARACTER_APPROVED"
+  | "CHARACTER_REOPENED"
   | (string & {});
 
 export type AuditEntityType =

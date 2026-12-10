@@ -209,24 +209,29 @@ Cada persona puede cambiar su nombre visible en **Mi perfil** (`/dashboard/profi
    - **Personaje 2:** `Mishi Reportera`
      - *Paleta:* `Gris humo, ojos verdes, amarillo prensa` · *Vestimenta:* `Chaqueta amarilla impermeable y micrófono morado` · *Voz:* `Juvenil, entusiasta y veloz`.
 3. Pulsa **Guardar ficha**. Podrás consultar todas las fichas en la pestaña **Fichas de Personajes**.
+4. **Ficha versionada (WP-4.2):** cada ficha muestra su versión (`v1`, `v2`...) y su estado (`Borrador` o `Aprobada`).
+   - Pulsa **Editar ficha** para cambiar nombre, descripción, rasgos o voz; el cambio crea la versión siguiente en `Borrador`.
+   - `PRODUCER_ADMIN` o `CREATIVE_DIRECTOR` pulsan **Aprobar ficha vN** o **Reabrir ficha**.
+   - El desplegable **Historial de versiones** conserva cada versión con su fecha; cada cambio queda en la bitácora de auditoría.
 
 #### 4.2 Subir Activos con Procedencia y Licencia Obligatoria (FR-010, FR-013)
 1. Pulsa **Subir Activo**.
 2. Completa los datos del archivo:
    - **Nombre del activo:** `Set Estudio Michinoticiero (Principal)`
-   - **Tipo de activo:** elige `CHARACTER`, `SET`, `PROP` o `AUDIO` (para el escenario selecciona `SET`).
+   - **Tipo de activo:** elige `CHARACTER`, `SET`, `PROP`, `AUDIO`, `VOICE_SAMPLE`, `RENDER`, `VIDEO`, `MODEL_3D`, `RIG`, `SUBTITLE` u `OTHER` (para el escenario selecciona `SET`).
    - **Asociar a ficha de personaje (opcional):** si subes un turnaround de personaje o muestra de voz, selecciona a `Don Bigotes` o `Mishi Reportera`.
-   - **Archivo de referencia:** adjunta un archivo `PNG`, `JPEG`, `WEBP`, `WAV` o `MP3` (máximo 25 MB).
+   - **Archivo:** el formulario muestra los formatos y el tamaño máximo del tipo elegido. Imagen: PNG, JPG, WEBP (25 MB); audio: WAV, MP3, M4A, AAC (100 MB); video: MP4, MOV, WEBM (500 MB); 3D y rigs: GLB, GLTF, FBX, USD (200 MB); subtítulos: SRT, VTT (2 MB). El archivo se sube **directo a Storage** con una barra de progreso, sin pasar por el servidor de la app.
 3. Completa el bloque obligatorio **Procedencia, Licencia y Consentimiento (FR-013)**:
    - **Origen del activo:** ej. `Producción original del estudio` (`ORIGINAL_STUDIO`).
    - **Tipo de licencia:** ej. `Propiedad intelectual interna`.
    - **Autor / Proveedor / Fuente:** ej. `Equipo de Arte Interno - Michi Studio`.
    - Marca la casilla obligatoria **Confirmo procedencia y consentimiento**.
+   - Si el activo **representa a una persona real** (voz o imagen), marca esa casilla y adjunta el **PDF de consentimiento**, su **alcance** y, si aplica, la **fecha de vigencia**. Sin estos datos el activo no se puede aprobar ni usar en un episodio aprobado.
 4. Pulsa **Subir activo v1**. El archivo se guarda en el bucket privado `studio-assets` como `v1 (DRAFT)`.
 
 #### 4.3 Versionado y Aprobación Inmutable (FR-011)
 1. En la pestaña **Repositorio de Activos**, haz clic en **Historial, versiones y aprobación** en la tarjeta del activo (`/dashboard/projects/[projectId]/assets/[assetGroupId]`).
-2. Revisa la vista previa (imagen o reproductor de audio firmado), la licencia y el historial lateral.
+2. Revisa la vista previa (imagen, audio, video, modelo glTF en 3D interactivo o texto de subtítulos; FBX/USD y PDF se descargan), la licencia, el estado del consentimiento y el historial lateral.
 3. Pulsa **Enviar a revisión** (`IN_REVIEW`). Solo una versión en revisión se puede aprobar:
    - Con rol `CREATIVE_DIRECTOR` o `PRODUCER_ADMIN`, pulsa **Aprobar Activo v1**.
    - Con rol `PRODUCER_ADMIN`, `CREATIVE_DIRECTOR` o `QA_REVIEWER`, pulsa **Pedir cambios** y escribe el comentario; la versión vuelve a `DRAFT`.
@@ -339,25 +344,25 @@ Cuando los 4 controles estén en verde, un `CREATIVE_DIRECTOR` o `PRODUCER_ADMIN
    - Los episodios no aprobados se muestran bloqueados con un enlace directo **Ver Puertas de Calidad**.
 3. **2. Mesa de Ensamble:**
    - Verifica la línea de tiempo ordenada (`Escena #1`, `#2`, `#3`...), la duración total ensamblada frente a la duración objetivo, el costo acumulado de IA, la versión del guion maestro (`vN APPROVED`), la salida oficial seleccionada por escena y las licencias de cada activo vinculado.
-4. **3. Configurador de Exportación (FR-023):**
-   - Selecciona el **Preset de entrega**:
-     - **Master Broadcast 1080p (16:9)** (`MASTER_1080P_MP4` — `1920x1080`)
-     - **Distribución Social Vertical (9:16)** (`SOCIAL_VERTICAL_9_16` — `1080x1920`)
-     - **Paquete de Producción Completo** (`PRODUCTION_BUNDLE_JSON` — `Source / Multi-format`)
-   - Elige el **Destino de distribución** (`Archivo Master Interno`, `YouTube / Streaming 16:9` o `TikTok / Reels / Shorts 9:16`) y agrega notas opcionales.
-   - Completa la **Confirmación Humana de Derechos (Sección 16 del PRD)** marcando ambas casillas obligatorias:
-     1. Confirmación de que las **licencias y procedencia** de todos los activos, audios y salidas IA están verificadas.
-     2. Confirmación de revisión editorial humana y **ausencia de clonación no autorizada** de voz, imagen o propiedad intelectual de terceros.
-   - Si eres `PRODUCER_ADMIN` o `CREATIVE_DIRECTOR`, puedes dejar marcada la opción **Aprobar master inmediatamente y marcar episodio como `EXPORTED`** (si eres `EDITOR`, se creará en estado `VALIDATING` para aprobación posterior por dirección).
-   - Pulsa **Ensamblar y Generar Paquete de Exportación**.
-5. **Historial de Exportaciones y Paquetes:**
-   - Cada exportación genera una nueva versión (`Master v1`, `Master v2`...) y sube dos archivos reales al bucket privado `studio-assets`:
-     - `export-vN-bundle.json` — **Paquete de Trazabilidad completo** (brief, guion aprobado, escenas ordenadas, tomas, salidas oficiales, prompts, proveedores, costos, activos con licencias, aprobadores y declaración de derechos).
-     - `export-vN-master-slate.svg` — **Master Slate / Cue Sheet visual** con la línea de tiempo ensamblada y sello `RIGHTS VERIFIED`.
-   - Desde la fila de cada master puedes:
-     - Pulsar **Aprobar Master** (si está en `VALIDATING` y tienes rol de aprobación).
-     - Pulsar **Ver Manifiesto** para inspeccionar el JSON completo y la vista previa del Master Slate en pantalla.
-     - Descargar los archivos firmados mediante los botones **JSON** y **Master**.
+4. **3. Lista de verificación automática (WP-4.4):** antes de crear la exportación el sistema revisa, escena por escena:
+   - que cada escena tenga su **salida oficial aprobada** (la generación elegida en la revisión o un activo `RENDER`/`VIDEO` aprobado y vinculado);
+   - que las escenas con diálogo tengan **voz**;
+   - que los activos usados tengan **licencia completa** (origen, licencia y fuente) y **consentimiento vigente** si representan a una persona real;
+   - **cero defectos `CRITICAL`** abiertos y una **duración planeada** dentro de ±10 % del objetivo.
+   Si algún punto falla, la exportación no se crea y el centro muestra el detalle de lo que falta.
+5. **4. Modo de entrega (PD-04):**
+   - **Ensamble en la app (recomendado):** el servidor ensambla con FFmpeg las salidas oficiales de cada escena, con la voz aprobada, y genera los entregables de PD-05.
+   - **Master externo (acabado en Clipchamp u otro editor):** pulsa **Descargar paquete de edición** (JSON con enlaces firmados por 7 días a cada salida, audio y subtítulo), edita fuera de la app y sube el **master final** (MP4) y, opcionalmente, tus subtítulos SRT/VTT. El master externo pasa por la misma validación técnica.
+   - Marca las dos confirmaciones humanas obligatorias (licencias verificadas y ausencia de clonación no autorizada) y pulsa **Crear exportación**.
+6. **Entregables (PD-05):** cada versión (`v1`, `v2`...) queda en `studio-assets/<workspace>/exports/<episodio>/vN/`:
+   - `master-16x9.mp4` — H.264 High 1920×1080, 30 fps, 12–16 Mbps, AAC 48 kHz estéreo a −14 LUFS (pico ≤ −1 dBTP).
+   - `vertical-9x16.mp4` — 1080×1920, máximo 90 s, con zonas seguras.
+   - `subtitulos.es-MX.srt` y `subtitulos.es-MX.vtt`.
+   - `miniatura-1280x720.jpg` y `portada-1080x1920.png`.
+   - `paquete-produccion.json` — trazabilidad completa (brief, guion aprobado, escenas, salidas oficiales, prompts, proveedores, costos, licencias, consentimientos, aprobadores y la leyenda de contenido generado con IA).
+7. **Estados de la exportación:** `PENDING` → `PROCESSING` (ensamble) → `VALIDATING` (pasó la validación con ffprobe y sonoridad) → `APPROVED`. Si algo falla queda en `FAILED` con el motivo visible. La página se actualiza sola mientras se procesa.
+8. **Aprobación del master:** solo `PRODUCER_ADMIN` o `CREATIVE_DIRECTOR` pueden aprobar, y solo un master en `VALIDATING` cuya validación técnica pasó. Antes de aprobar, pulsa **Vista previa** para verlo. Al aprobar, el episodio pasa a `EXPORTED`. Un master aprobado ya no se puede modificar ni borrar.
+9. **Descargas controladas (WP-4.5):** los botones de descarga solo aparecen en exportaciones `APPROVED`. Cada descarga se registra en la bitácora (`EXPORT_DOWNLOADED`) y entrega un enlace firmado de 60 segundos.
 
 ---
 
@@ -390,12 +395,13 @@ Por diseño de integridad (**Regla FR-011**), cualquier versión en estado `APPR
 - **Solución en Activos:** entra al detalle del activo y haz clic en **Subir nueva versión (vN+1)** para subir el archivo actualizado en estado `DRAFT` y volverlo a aprobar.
 
 ### 2. ¿Por qué está bloqueado el botón "Aprobar Episodio para Exportación" o no puedo exportar?
-Las **Puertas de Calidad (FR-022 / AC-08)** se validan simultáneamente en la interfaz, en Server Actions y en triggers SQL (`trg_enforce_episode_quality_gates` y `trg_validate_export_insert`). Revisa en la tarjeta **Puertas de Calidad del Episodio** cuál de los 4 controles aparece en rojo:
+Las **Puertas de Calidad (FR-022 / AC-08)** se validan simultáneamente en la interfaz, en Server Actions y en triggers SQL (`trg_enforce_episode_quality_gates` y `trg_validate_export_insert`). Revisa en la tarjeta **Puertas de Calidad del Episodio** cuál de los 5 controles aparece en rojo:
 1. Falta aprobar una versión de guion (`APPROVED`).
 2. El episodio no tiene escenas o alguna escena sigue en `DRAFT`, `IN_REVIEW` o `CHANGES_REQUESTED`.
 3. Algún activo vinculado a una escena todavía está en `DRAFT` o `IN_REVIEW` (ábrelo desde el enlace directo de la tarjeta y apruébalo).
 4. Existe al menos un defecto con severidad **`CRITICAL`** sin resolver. Entra a la **Estación de revisión** de la escena indicada, corrige el problema y pulsa **Marcar como resuelto**.
-5. **Verifica también tu rol:** solo `PRODUCER_ADMIN` y `CREATIVE_DIRECTOR` pueden aprobar episodios y masters; solo `EDITOR`, `CREATIVE_DIRECTOR` y `PRODUCER_ADMIN` pueden ensamblar exportaciones.
+5. Algún activo vinculado tiene un **consentimiento pendiente o vencido**: la licencia no está confirmada o, si representa a una persona real, falta el PDF de consentimiento, su alcance o la vigencia ya pasó. Sube una nueva versión del activo con el consentimiento completo.
+6. **Verifica también tu rol:** solo `PRODUCER_ADMIN` y `CREATIVE_DIRECTOR` pueden aprobar episodios y masters; solo `EDITOR`, `CREATIVE_DIRECTOR` y `PRODUCER_ADMIN` pueden ensamblar exportaciones.
 
 ### 3. ¿Por qué no puedo aprobar una escena específica en la Estación de Revisión?
 - Verifica que tu rol sea `PRODUCER_ADMIN`, `CREATIVE_DIRECTOR` o `QA_REVIEWER` (otros roles solo pueden usar la pestaña **Comentar**).
@@ -419,6 +425,7 @@ Las URLs del bucket privado `studio-assets` son **URLs firmadas temporales** (ex
 - **Inmutabilidad FR-011:** Regla técnica y de negocio que bloquea cualquier modificación o borrado sobre versiones `APPROVED` de guiones y activos; todo cambio exige crear `v+1` en `DRAFT`.
 - **Activos Fijados (`scene_asset_links`):** Vínculo exacto entre una escena y una versión específica (`v1`, `v2`...) de un personaje, escenario, prop o audio.
 - **Salida Oficial (`generation_task_id` en `reviews`):** La generación IA específica elegida y aprobada por un revisor para representar oficialmente a una escena en el ensamble final.
-- **Puerta de Calidad (`Quality Gate` / FR-022):** Conjunto de 4 controles automáticos (guion aprobado, escenas aprobadas, activos vinculados aprobados y cero defectos `CRITICAL` abiertos) que deben cumplirse al 100% antes de aprobar y exportar un episodio.
-- **Bundle de Trazabilidad (`export-vN-bundle.json`):** Archivo JSON generado al exportar un episodio que consolida toda la evidencia de producción: brief, guion aprobado, línea de tiempo ordenada, salidas oficiales, prompts, proveedores, costos, licencias de activos, aprobadores y confirmación humana de derechos.
-- **Master Slate (`export-vN-master-slate.svg`):** Carátula técnica y hoja de ruta visual del master exportado con la línea de tiempo proporcional de escenas y sello de derechos verificados.
+- **Puerta de Calidad (`Quality Gate` / FR-022):** Conjunto de 5 controles automáticos (guion aprobado, escenas aprobadas, activos vinculados aprobados, consentimientos vigentes y cero defectos `CRITICAL` abiertos) que deben cumplirse al 100% antes de aprobar y exportar un episodio.
+- **Paquete de producción (`paquete-produccion.json`):** Archivo JSON generado con cada exportación que consolida la evidencia de producción: brief, guion aprobado, línea de tiempo ordenada, salidas oficiales, prompts, proveedores, costos, licencias y consentimientos de activos, aprobadores, confirmación humana de derechos y la leyenda de contenido generado con IA.
+- **Master externo:** Master final editado fuera de la app (por ejemplo en Clipchamp) a partir del paquete de edición y subido para su validación técnica y aprobación.
+- **Ficha de personaje versionada:** Cada cambio en la ficha crea una nueva versión (`v2`, `v3`...) en `Borrador`; dirección la aprueba o la reabre, y el historial conserva cada versión.

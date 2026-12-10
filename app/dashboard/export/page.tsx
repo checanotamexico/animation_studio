@@ -12,6 +12,8 @@ import { loadExportCenterData } from "@/lib/export/queries";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+// El ensamble con FFmpeg corre en after() dentro de la misma función.
+export const maxDuration = 300;
 
 export default async function WorkspaceExportCenterPage() {
   const context = await getActiveWorkspaceContext();
@@ -33,9 +35,9 @@ export default async function WorkspaceExportCenterPage() {
             Centro de Exportación · {context.activeWorkspace.name}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Ensambla episodios aprobados, genera paquetes de trazabilidad JSON +
-            Master Slate en <code className="font-mono">studio-assets</code> y
-            cierra el ciclo de entrega (FR-023, FR-028, AC-09).
+            Ensambla el master de los episodios aprobados con FFmpeg (o registra
+            uno terminado en Clipchamp), valídalo con ffprobe, apruébalo y
+            descárgalo con trazabilidad completa (FR-023, FR-028, AC-09).
           </p>
         </div>
 

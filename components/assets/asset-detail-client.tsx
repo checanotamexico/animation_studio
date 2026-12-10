@@ -6,9 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   ExternalLink,
-  FileAudio,
   History,
-  Image as ImageIcon,
   Link2,
   Loader2,
   Lock,
@@ -24,7 +22,13 @@ import {
   uploadAssetVersionAction,
   type AssetActionState,
 } from "@/app/actions/assets";
+import { MediaPreview } from "@/components/assets/media-preview";
 import { RequestChangesButton } from "@/components/review/request-changes-button";
+import {
+  DirectUploadField,
+  RealPersonConsentFields,
+} from "@/components/uploads/direct-upload-field";
+import { acceptForAssetType, describeAllowedFiles } from "@/lib/domain/media";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -55,8 +59,7 @@ import {
 import {
   ASSET_STATUS_LABELS,
   ASSET_TYPE_LABELS,
-  isAudioFormat,
-  isImageFormat,
+  consentProblem,
   LICENSE_ORIGIN_LABELS,
   parseLicenseInfo,
   type LicenseOrigin,
@@ -134,6 +137,7 @@ export function AssetDetailClient({
   );
   const latestLicense = parseLicenseInfo(versions[0]?.asset.license_info);
   const selectedLicense = parseLicenseInfo(selectedAsset.license_info);
+  const selectedConsentProblem = consentProblem(selectedAsset.license_info);
 
   const [newVerOrigin, setNewVerOrigin] = useState<LicenseOrigin>(
     (latestLicense.origin as LicenseOrigin) || "ORIGINAL_STUDIO",
@@ -325,19 +329,17 @@ export function AssetDetailClient({
                 <input type="hidden" name="assetGroupId" value={assetGroupId} />
                 <input type="hidden" name="origin" value={newVerOrigin} />
 
-                <div className="space-y-2">
-                  <Label htmlFor="newver-file">
-                    Archivo v{maxVersion + 1} (PNG, JPEG, WEBP, WAV o MP3) *
-                  </Label>
-                  <Input
-                    id="newver-file"
-                    name="file"
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,audio/wav,audio/mpeg,.png,.jpg,.jpeg,.webp,.wav,.mp3"
-                    required
-                    disabled={isUploading}
-                  />
-                </div>
+                <DirectUploadField
+                  id="newver-file"
+                  label={`Archivo v${maxVersion + 1} *`}
+                  hint={describeAllowedFiles(selectedAsset.type)}
+                  projectId={projectId}
+                  assetType={selectedAsset.type}
+                  assetGroupId={assetGroupId}
+                  accept={acceptForAssetType(selectedAsset.type)}
+                  required
+                  disabled={isUploading}
+                />
 
                 <div className="space-y-3 rounded-lg border border-border bg-background/50 p-3.5">
                   <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
@@ -396,6 +398,13 @@ export function AssetDetailClient({
                       disabled={isUploading}
                     />
                   </div>
+
+                  <RealPersonConsentFields
+                    idPrefix="newver"
+                    projectId={projectId}
+                    assetGroupId={assetGroupId}
+                    disabled={isUploading}
+                  />
 
                   <label className="flex items-start gap-2 text-xs cursor-pointer">
                     <input
@@ -477,11 +486,13 @@ export function AssetDetailClient({
               type="button"
               className="bg-emerald-600 hover:bg-emerald-500 text-white"
               onClick={handleApprove}
-              disabled={!canApprove || isPending}
+              disabled={!canApprove || isPending || Boolean(selectedConsentProblem)}
               title={
                 !canApprove
                   ? "Solo CREATIVE_DIRECTOR o PRODUCER_ADMIN pueden aprobar activos"
-                  : undefined
+                  : selectedConsentProblem
+                    ? `No se puede aprobar: ${selectedConsentProblem}. Edita la licencia de esta versión.`
+                    : undefined
               }
             >
               {isPending ? (
@@ -559,30 +570,12 @@ export function AssetDetailClient({
           <CardContent className="space-y-5">
             {/* Media Renderer */}
             <div className="flex min-h-72 items-center justify-center overflow-hidden rounded-lg border border-border bg-background/80 p-4">
-              {selectedView.signedUrl && isImageFormat(selectedAsset.format) ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={selectedView.signedUrl}
-                  alt={`${selectedAsset.name} v${selectedAsset.version_number}`}
-                  className="max-h-[420px] rounded-md object-contain"
-                />
-              ) : selectedView.signedUrl && isAudioFormat(selectedAsset.format) ? (
-                <div className="flex w-full max-w-md flex-col items-center gap-4 py-6">
-                  <FileAudio className="h-12 w-12 text-sky-400" />
-                  <audio
-                    controls
-                    src={selectedView.signedUrl}
-                    className="w-full"
-                  />
-                </div>
-              ) : (
-                <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                  <ImageIcon className="h-10 w-10" />
-                  <p className="text-xs">
-                    No se pudo generar vista previa para este archivo.
-                  </p>
-                </div>
-              )}
+              <MediaPreview
+                url={selectedView.signedUrl}
+                format={selectedAsset.format}
+                uri={selectedAsset.uri}
+                name={`${selectedAsset.name} v${selectedAsset.version_number}`}
+              />
             </div>
 
             {/* License & Provenance Card */}
@@ -705,12 +698,22 @@ export function AssetDetailClient({
                 </div>
                 <div>
                   <span className="text-muted-foreground">Consentimiento: </span>
-                  <span className="text-emerald-300">
-                    {selectedLicense.consent_confirmed
-                      ? "Confirmado ✓"
-                      : "Pendiente"}
+                  <span className={selectedConsentProblem ? "text-red-300" : "text-emerald-300"}>
+                    {selectedConsentProblem
+                      ? `Pendiente: ${selectedConsentProblem}`
+                      : "Confirmado ✓"}
                   </span>
                 </div>
+                {selectedLicense.represents_real_person && (
+                  <div className="sm:col-span-2 rounded border border-amber-500/30 bg-amber-500/5 p-2">
+                    <span className="text-amber-200">Voz o imagen de persona real · </span>
+                    <span className="text-foreground">
+                      Alcance: {selectedLicense.consent_scope || "—"} · Vigencia:{" "}
+                      {selectedLicense.consent_valid_until || "sin vencimiento"} · Documento:{" "}
+                      {selectedLicense.consent_document_uri ? "adjunto" : "falta"}
+                    </span>
+                  </div>
+                )}
                 {selectedLicense.consent_notes && (
                   <div className="sm:col-span-2">
                     <span className="text-muted-foreground">Notas: </span>

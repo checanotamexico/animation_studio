@@ -149,15 +149,22 @@ export async function loadProductionDashboardData(
       })
     : rawTasks;
 
+  // URL firmadas en un solo lote (M-17)
+  const resultPaths = [
+    ...new Set(scopedTasks.map((t) => t.result_uri).filter((u): u is string => Boolean(u))),
+  ];
+  const { data: signedResults } = resultPaths.length
+    ? await supabase.storage.from(STUDIO_ASSETS_BUCKET).createSignedUrls(resultPaths, 3600)
+    : { data: [] };
+  const signedByPath = new Map(
+    (signedResults ?? []).map((r) => [r.path, r.signedUrl] as const),
+  );
+
   const enrichedTasks: EnrichedGenerationTask[] = await Promise.all(
     scopedTasks.map(async (task) => {
-      let signedResultUrl: string | null = null;
-      if (task.result_uri) {
-        const { data: signed } = await supabase.storage
-          .from(STUDIO_ASSETS_BUCKET)
-          .createSignedUrl(task.result_uri, 3600);
-        signedResultUrl = signed?.signedUrl ?? null;
-      }
+      const signedResultUrl = task.result_uri
+        ? (signedByPath.get(task.result_uri) ?? null)
+        : null;
 
       const meta =
         task.provider_metadata &&

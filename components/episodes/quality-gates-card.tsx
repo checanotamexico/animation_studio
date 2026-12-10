@@ -53,6 +53,7 @@ export function QualityGatesCard({
     gates.allScenesApproved,
     gates.allLinkedAssetsApproved,
     gates.zeroCriticalDefects,
+    gates.allConsentsValid,
   ].filter(Boolean).length;
 
   function handleApproveEpisode() {
@@ -68,7 +69,7 @@ export function QualityGatesCard({
         setFeedback({
           type: "success",
           message:
-            "Episodio aprobado para exportación (4/4 puertas de calidad cumplidas).",
+            "Episodio aprobado para exportación (5/5 puertas de calidad cumplidas).",
         });
         router.refresh();
       }
@@ -105,7 +106,7 @@ export function QualityGatesCard({
               variant={gates.allPassed ? "success" : "warning"}
               className="font-mono text-xs"
             >
-              {passedCount}/4 controles en verde
+              {passedCount}/5 controles en verde
             </Badge>
 
             {isAlreadyApproved ? (
@@ -169,7 +170,7 @@ export function QualityGatesCard({
           </div>
         )}
 
-        <div className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-5">
           {/* Gate 1: Approved Script */}
           <div
             className={`rounded-lg border p-3 ${
@@ -299,6 +300,43 @@ export function QualityGatesCard({
                     </Link>
                   ) : null,
                 )}
+              </div>
+            )}
+          </div>
+
+          {/* Gate 5: Consentimientos (WP-4.5) */}
+          <div
+            className={`rounded-lg border p-3 ${
+              gates.allConsentsValid
+                ? "border-emerald-500/30 bg-emerald-500/5"
+                : "border-red-500/30 bg-red-500/5"
+            }`}
+          >
+            <div className="flex items-center gap-2 font-semibold">
+              {gates.allConsentsValid ? (
+                <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+              ) : (
+                <AlertOctagon className="h-4 w-4 text-red-400 shrink-0" />
+              )}
+              <span>Consentimientos de voz e imagen</span>
+            </div>
+            <p className="mt-1 text-muted-foreground">
+              {gates.allConsentsValid
+                ? "Licencias confirmadas y consentimientos vigentes."
+                : `${gates.consentIssues.length} activo(s) con consentimiento incompleto o vencido.`}
+            </p>
+            {gates.consentIssues.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1">
+                {gates.consentIssues.slice(0, 2).map((a) => (
+                  <Link
+                    key={a.id}
+                    href={`/dashboard/projects/${projectId}/assets/${a.assetGroupId}`}
+                    title={a.problem}
+                    className="rounded border border-red-500/40 bg-red-500/10 px-1.5 py-0.5 font-mono text-[10px] text-red-200 hover:border-red-400"
+                  >
+                    {a.name} (v{a.versionNumber})
+                  </Link>
+                ))}
               </div>
             )}
           </div>

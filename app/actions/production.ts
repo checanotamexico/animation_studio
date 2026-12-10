@@ -542,8 +542,11 @@ export async function promoteTaskToAssetAction(input: {
           origin: "SYNTHETIC_INTERNAL",
           license_type: `Generación IA (${task.provider} / ${task.model})`,
           source_attribution: `AI Animation Studio · Task ${task.id.slice(0, 8)}`,
-          consent_confirmed: true,
-          consent_notes: `Promovido desde generación ${task.task_type} (intento #${task.attempt_number}).`,
+          // WP-4.5: la salida de IA no trae licencia ni consentimiento
+          // confirmados; alguien debe revisarlos antes de poder aprobarla.
+          consent_confirmed: false,
+          represents_real_person: false,
+          consent_notes: `Promovido desde generación ${task.task_type} (intento #${task.attempt_number}). Confirma los términos del proveedor y, si imita a una persona real, su consentimiento.`,
         },
         created_by: user.id,
       })

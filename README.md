@@ -80,6 +80,12 @@ El seed crea el workspace **Estudio Demo** con el proyecto piloto *El Michinotic
 
 Para probar la administración de miembros, entra como `productor@studio.test` y ve a **Administración → Miembros**. El enlace de invitación se muestra en pantalla; el MVP no envía correos.
 
+## Exportación y medios (S4)
+
+- El ensamble del master usa **FFmpeg/ffprobe** en el servidor. En local basta con tenerlos en el `PATH`; en Vercel define `FFMPEG_PATH` y `FFPROBE_PATH` (por ejemplo con binarios estáticos incluidos en la función).
+- Las páginas de exportación declaran `maxDuration = 300`: el ensamble corre en segundo plano (`after()`) dentro de ese límite, sin cola dedicada.
+- Los archivos se suben **directo a Storage** con URL firmada. El bucket `studio-assets` acepta hasta 500 MB por archivo; en Supabase alojado, el límite global de Storage del proyecto también debe ser de al menos 500 MB.
+
 ## Pruebas
 
 | Capa | Comando | Ubicación |

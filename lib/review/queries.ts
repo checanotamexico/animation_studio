@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { STUDIO_ASSETS_BUCKET } from "@/lib/domain/metadata";
+import { consentProblem, STUDIO_ASSETS_BUCKET } from "@/lib/domain/metadata";
 import { displayNameFor, loadProfiles } from "@/lib/profiles";
 import type { Database, Tables } from "@/types/database";
 
@@ -36,6 +36,15 @@ export interface EpisodeQualityGatesResult {
     createdAt: string;
   }>;
   zeroCriticalDefects: boolean;
+  /** WP-4.5: activos vinculados con consentimiento incompleto o vencido. */
+  consentIssues: Array<{
+    id: string;
+    assetGroupId: string;
+    name: string;
+    versionNumber: number;
+    problem: string;
+  }>;
+  allConsentsValid: boolean;
   allPassed: boolean;
 }
 
@@ -158,6 +167,7 @@ export async function evaluateEpisodeQualityGates(
   let totalLinkedAssets = 0;
   let approvedLinkedAssets = 0;
   const unapprovedAssets: EpisodeQualityGatesResult["unapprovedAssets"] = [];
+  const consentIssues: EpisodeQualityGatesResult["consentIssues"] = [];
 
   if (sceneIds.length > 0) {
     const { data: linksData } = await supabase
@@ -173,10 +183,20 @@ export async function evaluateEpisodeQualityGates(
     if (uniqueAssetIds.length > 0) {
       const { data: assetsData } = await supabase
         .from("assets")
-        .select("id, asset_group_id, name, version_number, status")
+        .select("id, asset_group_id, name, version_number, status, license_info")
         .in("id", uniqueAssetIds);
 
       for (const a of assetsData ?? []) {
+        const problem = consentProblem(a.license_info);
+        if (problem) {
+          consentIssues.push({
+            id: a.id,
+            assetGroupId: a.asset_group_id,
+            name: a.name,
+            versionNumber: a.version_number,
+            problem,
+          });
+        }
         if (a.status === "APPROVED") {
           approvedLinkedAssets += 1;
         } else {
@@ -219,6 +239,7 @@ export async function evaluateEpisodeQualityGates(
   const allScenesApproved = scenes.length > 0 && pendingScenes.length === 0;
   const allLinkedAssetsApproved = unapprovedAssets.length === 0;
   const zeroCriticalDefects = openCriticalDefects.length === 0;
+  const allConsentsValid = consentIssues.length === 0;
 
   return {
     scenePlanApproved: scenePlanRes.data === true,
@@ -234,11 +255,14 @@ export async function evaluateEpisodeQualityGates(
     allLinkedAssetsApproved,
     openCriticalDefects,
     zeroCriticalDefects,
+    consentIssues,
+    allConsentsValid,
     allPassed:
       hasApprovedScript &&
       allScenesApproved &&
       allLinkedAssetsApproved &&
-      zeroCriticalDefects,
+      zeroCriticalDefects &&
+      allConsentsValid,
   };
 }
 
@@ -264,6 +288,9 @@ export function describeMissingQualityGates(
   }
   if (!gates.zeroCriticalDefects) {
     missing.push(`${gates.openCriticalDefects.length} defecto(s) CRITICAL abiertos`);
+  }
+  if (!gates.allConsentsValid) {
+    missing.push(`${gates.consentIssues.length} activo(s) con consentimiento incompleto o vencido`);
   }
   return missing;
 }
@@ -553,15 +580,22 @@ export async function loadSceneReviewStationData(
   const allTasks = tasksRes.data ?? [];
   const completedTasks = allTasks.filter((t) => t.status === "COMPLETED");
 
+  // URL firmadas en un solo lote (M-17)
+  const resultPaths = [
+    ...new Set(completedTasks.map((t) => t.result_uri).filter((u): u is string => Boolean(u))),
+  ];
+  const { data: signedResults } = resultPaths.length
+    ? await supabase.storage.from(STUDIO_ASSETS_BUCKET).createSignedUrls(resultPaths, 3600)
+    : { data: [] };
+  const signedByPath = new Map(
+    (signedResults ?? []).map((r) => [r.path, r.signedUrl] as const),
+  );
+
   const completedOutputs: SceneReviewGenerationOutput[] = await Promise.all(
     completedTasks.map(async (task) => {
-      let signedResultUrl: string | null = null;
-      if (task.result_uri) {
-        const { data: signed } = await supabase.storage
-          .from(STUDIO_ASSETS_BUCKET)
-          .createSignedUrl(task.result_uri, 3600);
-        signedResultUrl = signed?.signedUrl ?? null;
-      }
+      const signedResultUrl = task.result_uri
+        ? (signedByPath.get(task.result_uri) ?? null)
+        : null;
 
       const meta =
         task.provider_metadata &&

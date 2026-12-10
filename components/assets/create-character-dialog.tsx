@@ -2,9 +2,10 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, UserPlus } from "lucide-react";
+import { Loader2, Pencil, UserPlus } from "lucide-react";
 import {
   createCharacterAction,
+  updateCharacterAction,
   type AssetActionState,
 } from "@/app/actions/assets";
 import { Button } from "@/components/ui/button";
@@ -20,22 +21,33 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { parseLockedTraits, parseVoiceConfig } from "@/lib/domain/metadata";
+import type { Tables } from "@/types/database";
 
 const INITIAL_STATE: AssetActionState = {};
 
+/**
+ * Crea una ficha de personaje o, con `character`, la edita (WP-4.2): editar
+ * abre la versión siguiente en DRAFT y conserva el historial.
+ */
 export function CreateCharacterDialog({
   projectId,
   disabled,
+  character,
 }: {
   projectId: string;
   disabled: boolean;
+  character?: Tables<"characters">;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [state, formAction, isPending] = useActionState(
-    createCharacterAction,
+    character ? updateCharacterAction : createCharacterAction,
     INITIAL_STATE,
   );
+  const traits = parseLockedTraits(character?.locked_traits);
+  const voice = parseVoiceConfig(character?.voice_config);
+  const idp = character ? `char-${character.id.slice(0, 8)}` : "char";
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -51,6 +63,7 @@ export function CreateCharacterDialog({
       <DialogTrigger asChild>
         <Button
           variant="outline"
+          size={character ? "sm" : "default"}
           disabled={disabled}
           title={
             disabled
@@ -58,17 +71,22 @@ export function CreateCharacterDialog({
               : undefined
           }
         >
-          <UserPlus className="h-4 w-4" />
-          Nuevo Personaje
+          {character ? <Pencil className="h-3.5 w-3.5" /> : <UserPlus className="h-4 w-4" />}
+          {character ? "Editar ficha" : "Nuevo Personaje"}
         </Button>
       </DialogTrigger>
 
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Nueva Ficha de Personaje (FR-009)</DialogTitle>
+          <DialogTitle>
+            {character
+              ? `Editar ${character.name} (v${character.version_number} → v${character.version_number + 1})`
+              : "Nueva Ficha de Personaje (FR-009)"}
+          </DialogTitle>
           <DialogDescription>
-            Define los rasgos bloqueados de continuidad visual y el perfil de
-            voz del personaje.
+            {character
+              ? "Guardar crea una versión nueva en borrador; la versión actual queda en el historial y hay que volver a aprobar la ficha."
+              : "Define los rasgos bloqueados de continuidad visual y el perfil de voz del personaje."}
           </DialogDescription>
         </DialogHeader>
 
@@ -83,12 +101,14 @@ export function CreateCharacterDialog({
 
         <form ref={formRef} action={formAction} className="space-y-4">
           <input type="hidden" name="projectId" value={projectId} />
+          {character && <input type="hidden" name="characterId" value={character.id} />}
 
           <div className="space-y-2">
-            <Label htmlFor="char-name">Nombre del personaje *</Label>
+            <Label htmlFor={`${idp}-name`}>Nombre del personaje *</Label>
             <Input
-              id="char-name"
+              id={`${idp}-name`}
               name="name"
+              defaultValue={character?.name ?? ""}
               placeholder="Ej. Don Bigotes (Conductor Principal)"
               required
               minLength={2}
@@ -104,20 +124,22 @@ export function CreateCharacterDialog({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="char-palette">Paleta de color *</Label>
+                <Label htmlFor={`${idp}-palette`}>Paleta de color *</Label>
                 <Input
-                  id="char-palette"
+                  id={`${idp}-palette`}
                   name="colorPalette"
+                  defaultValue={traits.color_palette ?? ""}
                   placeholder="Ej. Naranja atigrado, blanco crema, azul marino"
                   required
                   disabled={isPending}
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="char-style">Estilo visual y proporciones *</Label>
+                <Label htmlFor={`${idp}-style`}>Estilo visual y proporciones *</Label>
                 <Input
-                  id="char-style"
+                  id={`${idp}-style`}
                   name="visualStyle"
+                  defaultValue={traits.visual_style ?? ""}
                   placeholder="Ej. 3D estilizado, ojos ámbar grandes, bigotes largos"
                   required
                   disabled={isPending}
@@ -126,10 +148,11 @@ export function CreateCharacterDialog({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="char-outfit">Vestimenta base *</Label>
+              <Label htmlFor={`${idp}-outfit`}>Vestimenta base *</Label>
               <Input
-                id="char-outfit"
+                id={`${idp}-outfit`}
                 name="baseOutfit"
+                defaultValue={traits.base_outfit ?? ""}
                 placeholder="Ej. Saco azul marino de noticiero, corbata roja con patitas, micrófono de solapa"
                 required
                 disabled={isPending}
@@ -137,10 +160,11 @@ export function CreateCharacterDialog({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="char-dnc">Reglas inmutables / No cambiar</Label>
+              <Label htmlFor={`${idp}-dnc`}>Reglas inmutables / No cambiar</Label>
               <Textarea
-                id="char-dnc"
+                id={`${idp}-dnc`}
                 name="doNotChange"
+                defaultValue={traits.do_not_change ?? ""}
                 rows={2}
                 placeholder="Ej. Siempre conserva muesca pequeña en la oreja izquierda y gafas redondas doradas."
                 disabled={isPending}
@@ -155,29 +179,32 @@ export function CreateCharacterDialog({
 
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="space-y-1.5">
-                <Label htmlFor="char-voice-tone">Tono / Timbre *</Label>
+                <Label htmlFor={`${idp}-voice-tone`}>Tono / Timbre *</Label>
                 <Input
-                  id="char-voice-tone"
+                  id={`${idp}-voice-tone`}
                   name="voiceTone"
+                  defaultValue={voice.tone ?? ""}
                   placeholder="Ej. Barítono serio pero cálido"
                   required
                   disabled={isPending}
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="char-voice-pace">Ritmo</Label>
+                <Label htmlFor={`${idp}-voice-pace`}>Ritmo</Label>
                 <Input
-                  id="char-voice-pace"
+                  id={`${idp}-voice-pace`}
                   name="voicePace"
+                  defaultValue={voice.pace ?? ""}
                   placeholder="Ej. Ágil, locutor de noticias"
                   disabled={isPending}
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="char-voice-accent">Acento / Idioma</Label>
+                <Label htmlFor={`${idp}-voice-accent`}>Acento / Idioma</Label>
                 <Input
-                  id="char-voice-accent"
+                  id={`${idp}-voice-accent`}
                   name="voiceAccent"
+                  defaultValue={voice.accent ?? ""}
                   placeholder="Ej. Español neutro / MX"
                   disabled={isPending}
                 />
@@ -185,10 +212,11 @@ export function CreateCharacterDialog({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="char-voice-notes">Notas de dirección vocal</Label>
+              <Label htmlFor={`${idp}-voice-notes`}>Notas de dirección vocal</Label>
               <Input
-                id="char-voice-notes"
+                id={`${idp}-voice-notes`}
                 name="voiceReferenceNotes"
+                defaultValue={voice.reference_notes ?? ""}
                 placeholder="Ej. Ronroneo sutil al cerrar cada titular importante."
                 disabled={isPending}
               />
