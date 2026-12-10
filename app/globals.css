@@ -55,7 +55,7 @@
   --card-foreground: #132238;
   --popover: #FFFFFF;
   --popover-foreground: #132238;
-  --primary: #FF6B2B;
+  --primary: #C84B14;
   --primary-foreground: #FFFFFF;
   --secondary: #ECE6DA;
   --secondary-foreground: #132238;
@@ -67,7 +67,7 @@
   --destructive-foreground: #FFFFFF;
   --border: #DDD7C9;
   --input: #CFC8B8;
-  --ring: #FF6B2B;
+  --ring: #C84B14;
   --radius: 0.625rem;
 }
 
