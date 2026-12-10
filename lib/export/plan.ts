@@ -1,3 +1,4 @@
+import { recordedGenerationCost } from "@/lib/ai/costs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { displayNameFor, loadProfiles } from "@/lib/profiles";
 import { parseCreativeBrief, parseLicenseInfo } from "@/lib/domain/metadata";
@@ -179,7 +180,8 @@ export async function buildEpisodeExportPlan(
             model: officialTask.model,
             prompt: officialTask.prompt,
             result_uri: officialTask.result_uri,
-            cost_amount: officialTask.cost_amount,
+            cost_amount: officialTask.actual_cost_amount ?? officialTask.estimated_cost_amount,
+            cost_source: officialTask.cost_source,
             cost_currency: officialTask.cost_currency,
           }
         : null,
@@ -227,12 +229,12 @@ export async function buildEpisodeExportPlan(
   });
 
   const totalDurationSec = segments.reduce((sum, s) => sum + s.durationSec, 0);
-  const totalAiCostUsd = tasks.reduce((sum, t) => sum + (Number(t.cost_amount) || 0), 0);
+  const totalAiCostUsd = tasks.reduce((sum, t) => sum + recordedGenerationCost(t), 0);
   const providers = [...new Set(tasks.filter((t) => t.status === "COMPLETED").map((t) => t.provider))];
 
   const bundle = {
     schema_version: "2.0.0",
-    studio: "AI Animation Studio",
+    studio: "Michiestudio IA Animacion (by Checa Nota México)",
     generated_at: new Date().toISOString(),
     export_version: ctx.exportVersion,
     workspace_id: workspaceId,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Clapperboard, Loader2, LogIn, UserPlus } from "lucide-react";
+import { Loader2, LogIn, ShieldCheck, UserPlus } from "lucide-react";
 import {
   signInAction,
   signUpAction,
@@ -46,28 +46,25 @@ export function AuthForm({
   const isPending = isSignIn ? signInPending : signUpPending;
 
   return (
-    <Card className="w-full max-w-md border-border/80 bg-card/95 shadow-2xl">
+    <Card className="w-full max-w-md border-[#DDD7C9] bg-white shadow-[0_14px_40px_rgba(19,34,56,0.14)]">
       <CardHeader className="space-y-3 pb-4">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/15 text-primary ring-1 ring-primary/30">
-            <Clapperboard className="h-5 w-5" />
-          </div>
-          <div>
-            <CardTitle className="text-xl">AI Animation Studio</CardTitle>
-            <CardDescription className="text-xs">
-              Producción audiovisual asistida por IA · Fase 1
-            </CardDescription>
-          </div>
+        <div className="border-l-4 border-[#FF6B2B] pl-3">
+          <CardTitle className="text-xl text-[#132238]">
+            Michiestudio IA Animacion
+          </CardTitle>
+          <CardDescription className="text-xs text-[#2D3748]">
+            Periodismo serio, personalidad felina · Acceso al estudio
+          </CardDescription>
         </div>
 
-        <div className="grid grid-cols-2 rounded-lg bg-muted p-1">
+        <div className="grid grid-cols-2 rounded-lg bg-[#EFECE4] p-1">
           <button
             type="button"
             onClick={() => setMode("signin")}
-            className={`rounded-md py-1.5 text-sm font-medium transition-colors cursor-pointer ${
+            className={`rounded-md py-1.5 text-sm font-semibold transition-colors cursor-pointer ${
               isSignIn
-                ? "bg-card text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
+                ? "bg-[#132238] text-white shadow-xs"
+                : "text-[#2D3748] hover:text-[#132238]"
             }`}
           >
             Iniciar sesión
@@ -75,10 +72,10 @@ export function AuthForm({
           <button
             type="button"
             onClick={() => setMode("signup")}
-            className={`rounded-md py-1.5 text-sm font-medium transition-colors cursor-pointer ${
+            className={`rounded-md py-1.5 text-sm font-semibold transition-colors cursor-pointer ${
               !isSignIn
-                ? "bg-card text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
+                ? "bg-[#132238] text-white shadow-xs"
+                : "text-[#2D3748] hover:text-[#132238]"
             }`}
           >
             Crear cuenta
@@ -88,19 +85,19 @@ export function AuthForm({
 
       <CardContent className="space-y-4">
         {!envConfigured && (
-          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+          <div className="rounded-lg border border-[#FF6B2B]/40 bg-[#FF6B2B]/10 p-3 text-xs text-[#9A3412]">
             Faltan variables de entorno de Supabase. Copia{" "}
-            <code className="font-mono">.env.example</code> a{" "}
-            <code className="font-mono">.env.local</code> y agrega{" "}
-            <code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code> y{" "}
-            <code className="font-mono">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>.
+            <code className="font-mono font-semibold">.env.example</code> a{" "}
+            <code className="font-mono font-semibold">.env.local</code> y agrega{" "}
+            <code className="font-mono font-semibold">NEXT_PUBLIC_SUPABASE_URL</code> y{" "}
+            <code className="font-mono font-semibold">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>.
           </div>
         )}
 
         {(activeState.error || initialError) && (
           <div
             role="alert"
-            className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200"
+            className="rounded-lg border border-red-600/35 bg-red-50 p-3 text-sm text-red-800"
           >
             {activeState.error ?? initialError}
           </div>
@@ -109,9 +106,10 @@ export function AuthForm({
         {activeState.success && (
           <div
             role="status"
-            className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-200"
+            className="flex items-start gap-2 rounded-lg border border-[#1E9E6A]/40 bg-[#1E9E6A]/10 p-3 text-sm text-[#126B47]"
           >
-            {activeState.success}
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#1E9E6A]" />
+            <span>{activeState.success}</span>
           </div>
         )}
 
@@ -127,7 +125,7 @@ export function AuthForm({
               name="email"
               type="email"
               autoComplete="email"
-              placeholder="producer@estudio.com"
+              placeholder="producer@checanota.mx"
               required
               disabled={!envConfigured || isPending}
             />
@@ -160,7 +158,7 @@ export function AuthForm({
             ) : isSignIn ? (
               <>
                 <LogIn className="h-4 w-4" />
-                Entrar al estudio
+                Entrar a Michiestudio
               </>
             ) : (
               <>

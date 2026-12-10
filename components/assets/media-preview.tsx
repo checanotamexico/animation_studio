@@ -46,9 +46,9 @@ export function MediaPreview({
   return (
     <div className="flex flex-col items-center gap-3 p-6 text-center text-xs text-muted-foreground">
       {category === "model" || category === "rig" ? (
-        <Box className="h-8 w-8 text-indigo-300" />
+        <Box className="h-8 w-8 text-[#C84B14]" />
       ) : (
-        <FileText className="h-8 w-8 text-indigo-300" />
+        <FileText className="h-8 w-8 text-[#C84B14]" />
       )}
       <p>
         {category === "model" || category === "rig"
@@ -79,7 +79,7 @@ function ModelViewer({ url, name }: { url: string; name: string }) {
   }, []);
 
   if (failed) {
-    return <p className="p-6 text-center text-xs text-red-300">No se pudo cargar el visor 3D.</p>;
+    return <p className="p-6 text-center text-xs text-red-800">No se pudo cargar el visor 3D.</p>;
   }
   if (!ready) {
     return (

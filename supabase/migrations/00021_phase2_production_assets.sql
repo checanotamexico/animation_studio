@@ -1,6 +1,6 @@
 -- =============================================================================
 -- AI Animation Studio — Fase 2: Producción, Guiones y Biblioteca de Activos
--- Archivo: supabase/migrations/20261101000200_phase2_production_assets.sql
+-- Archivo: supabase/migrations/0002_phase2_production_assets.sql
 -- Compatible con Supabase SQL Editor y Supabase CLI (`supabase db push`)
 -- =============================================================================
 

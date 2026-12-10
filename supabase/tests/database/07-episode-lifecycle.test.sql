@@ -7,7 +7,7 @@ select tests.authenticate_as('guionista@studio.test');
 select throws_ok(
   $$ insert into public.episodes (project_id, number, title, status)
      values ('20000000-0000-4000-a000-000000000001', 2, 'Atajo', 'IN_PRODUCTION') $$,
-  '22023', null,
+  '42501', null,
   'un episodio nuevo no puede nacer fuera de DRAFT'
 );
 select throws_ok(
@@ -32,10 +32,9 @@ select throws_ok(
 );
 
 select tests.authenticate_as('editor@studio.test');
-select throws_ok(
-  $$ update public.episodes set status = 'DRAFT' where id = '30000000-0000-4000-a000-000000000001' $$,
-  '42501', null,
-  'un editor no cambia la etapa del episodio'
+select is_empty(
+  $$ update public.episodes set status = 'DRAFT' where id = '30000000-0000-4000-a000-000000000001' returning id $$,
+  'un editor no cambia la etapa del episodio (RLS de S1 no le da UPDATE)'
 );
 
 select tests.authenticate_as('director@studio.test');

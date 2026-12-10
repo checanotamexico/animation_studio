@@ -99,28 +99,34 @@ export interface LogAuditEventParams {
 }
 
 /**
- * Inserta un evento inmutable en `public.audit_logs`.
- * Utiliza el cliente de Supabase autenticado del servidor (respetando RLS).
+ * Eventos semánticos sin fila propia: son los únicos que la app escribe, y lo
+ * hace por la RPC `log_event` (S1, WP-1.4), que fija el actor a `auth.uid()` y
+ * verifica la entidad. Todo lo demás lo registran los triggers de la base de
+ * datos (`audit_row_change`) o las RPC en la misma transacción.
+ */
+const APP_SEMANTIC_ACTIONS = new Set<string>(["EXPORT_DOWNLOADED", "EDIT_PACKAGE_EXPORTED"]);
+
+/**
+ * Registra un evento de auditoría. Los cambios de estado ya quedan en
+ * `audit_logs` por trigger; en esos casos la llamada no escribe nada más.
  */
 export async function logAuditEvent(
   supabase: SupabaseClient<Database>,
   params: LogAuditEventParams,
 ): Promise<{ error: string | null }> {
-  const { workspaceId, userId, action, entityType, entityId, metadata = {} } =
-    params;
+  const { workspaceId, action, entityType, entityId, metadata = {} } = params;
+  if (!APP_SEMANTIC_ACTIONS.has(action)) return { error: null };
 
-  const { error } = await supabase.from("audit_logs").insert({
-    workspace_id: workspaceId,
-    user_id: userId,
-    action,
-    entity_type: entityType,
-    entity_id: entityId,
-    metadata,
-    created_by: userId,
+  const { error } = await supabase.rpc("log_event", {
+    p_workspace_id: workspaceId,
+    p_action: action,
+    p_entity_type: entityType,
+    p_entity_id: entityId,
+    p_metadata: metadata as Json,
   });
 
   if (error) {
-    console.error("[audit] Error registrando audit_log:", {
+    console.error("[audit] Error registrando evento:", {
       action,
       entityType,
       entityId,
@@ -128,6 +134,5 @@ export async function logAuditEvent(
     });
     return { error: error.message };
   }
-
   return { error: null };
 }

@@ -54,13 +54,13 @@ export default async function ProjectCalendarPage({
         <ChevronRight className="h-3.5 w-3.5" />
         <span className="text-foreground">{project.title}</span>
         <ChevronRight className="h-3.5 w-3.5" />
-        <span className="text-indigo-300">Calendario</span>
+        <span className="text-[#C84B14]">Calendario</span>
       </div>
 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <CalendarDays className="h-4 w-4 text-indigo-300" />
+            <CalendarDays className="h-4 w-4 text-[#C84B14]" />
             Calendario de entregas
           </CardTitle>
           <CardDescription>
@@ -85,7 +85,7 @@ export default async function ProjectCalendarPage({
                     <li key={ep.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
                       <Link
                         href={`/dashboard/projects/${project.id}/episodes/${ep.id}`}
-                        className="font-medium hover:text-indigo-200"
+                        className="font-medium hover:text-[#C84B14]"
                       >
                         EP #{ep.number} · {ep.title}
                       </Link>

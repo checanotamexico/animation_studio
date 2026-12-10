@@ -1,3 +1,4 @@
+import { adapterSignal, AIProviderError } from "@/lib/ai/types";
 import { estimateClientCostUsd } from "@/lib/ai/providers";
 import type {
   AICostEstimate,
@@ -62,6 +63,7 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
 
       const response = await fetch(endpoint, {
         method: "POST",
+        signal: adapterSignal(input),
         headers: {
           "Content-Type": "application/json",
           "x-goog-api-key": apiKey,
@@ -80,12 +82,7 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
         }),
       });
 
-      if (!response.ok) {
-        const errBody = await response.text();
-        throw new Error(
-          `Error de Google Gemini (${response.status}): ${errBody.slice(0, 300)}`,
-        );
-      }
+      if (!response.ok) throw AIProviderError.fromHttp(response.status);
 
       const json = (await response.json()) as {
         candidates?: Array<{
@@ -95,6 +92,7 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
           promptTokenCount?: number;
           candidatesTokenCount?: number;
           totalTokenCount?: number;
+          thoughtsTokenCount?: number;
         };
       };
 
@@ -111,18 +109,20 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
       }
 
       const promptTokens = json.usageMetadata?.promptTokenCount ?? 0;
-      const outputTokens = json.usageMetadata?.candidatesTokenCount ?? 0;
-      // Estimación estándar Gemini Flash ($0.15/1M in, $0.60/1M out)
+      const outputTokens = (json.usageMetadata?.candidatesTokenCount ?? 0) + (json.usageMetadata?.thoughtsTokenCount ?? 0);
+      // Estimación estándar Gemini Flash ($0.30/1M in, $2.50/1M out)
       const costAmount = Number(
         (
-          (promptTokens / 1_000_000) * 0.15 +
-          (outputTokens / 1_000_000) * 0.6
+          (promptTokens / 1_000_000) * 0.30 +
+          (outputTokens / 1_000_000) * 2.50
         ).toFixed(6),
       );
 
       return {
         resultText,
-        costAmount: Math.max(costAmount, 0.0001),
+        actualCostAmount: json.usageMetadata ? costAmount : undefined,
+        costSource: json.usageMetadata ? "CALCULATED" : "ESTIMATE",
+        units: { input_tokens: promptTokens, output_tokens: outputTokens },
         costCurrency: "USD",
         providerMetadata: {
           model: modelName,
@@ -142,6 +142,7 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
 
       const response = await fetch(endpoint, {
         method: "POST",
+        signal: adapterSignal(input),
         headers: {
           "Content-Type": "application/json",
           "x-goog-api-key": apiKey,
@@ -155,12 +156,7 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
         }),
       });
 
-      if (!response.ok) {
-        const errBody = await response.text();
-        throw new Error(
-          `Error de Google Imagen (${response.status}): ${errBody.slice(0, 300)}`,
-        );
-      }
+      if (!response.ok) throw AIProviderError.fromHttp(response.status);
 
       const json = (await response.json()) as {
         predictions?: Array<{
@@ -169,7 +165,8 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
         }>;
       };
 
-      const prediction = json.predictions?.[0];
+      const images = json.predictions?.filter((item) => item.bytesBase64Encoded) ?? [];
+      const prediction = images[0];
       if (!prediction?.bytesBase64Encoded) {
         throw new Error(
           "Google Imagen no devolvió bytes de imagen válidos en la respuesta.",
@@ -188,7 +185,9 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
           contentType: mimeType,
           extension,
         },
-        costAmount: 0.04,
+        actualCostAmount: images.length * 0.04,
+        costSource: "CALCULATED",
+        units: images.length,
         costCurrency: "USD",
         providerMetadata: {
           model: modelName,

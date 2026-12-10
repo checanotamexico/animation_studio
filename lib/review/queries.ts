@@ -61,6 +61,7 @@ export interface ReviewInboxSceneItem {
   openMinorCount: number;
   approvedGenerationTaskId: string | null;
   latestReview: Tables<"reviews"> | null;
+  qaRecommended: boolean;
 }
 
 export interface ReviewInboxAssetItem {
@@ -464,7 +465,7 @@ export async function loadReviewInboxData(
       (r) => r.severity === "MINOR" && !r.is_resolved,
     ).length;
     const latestApproval = sceneReviews.find(
-      (r) => r.decision === "APPROVED" && r.generation_task_id,
+      (r) => r.decision === "APPROVED",
     );
 
     return {
@@ -478,8 +479,11 @@ export async function loadReviewInboxData(
       completedTasksCount: taskCounts.completed,
       openCriticalCount,
       openMinorCount,
-      approvedGenerationTaskId: latestApproval?.generation_task_id ?? null,
+      approvedGenerationTaskId: scene.status === "APPROVED"
+        ? scene.approved_task_id ?? latestApproval?.generation_task_id ?? null
+        : null,
       latestReview: sceneReviews[0] ?? null,
+      qaRecommended: sceneReviews.find((review) => review.decision !== "COMMENTED")?.decision === "QA_RECOMMENDED",
     };
   });
 
@@ -625,7 +629,7 @@ export async function loadSceneReviewStationData(
     reviewerNames[r.reviewer_id] = displayNameFor(reviewerProfiles, r.reviewer_id);
   }
   const latestApproval = reviews.find(
-    (r) => r.decision === "APPROVED" && r.generation_task_id,
+    (r) => r.decision === "APPROVED",
   );
   const openCriticalCount = reviews.filter(
     (r) => r.severity === "CRITICAL" && !r.is_resolved,
@@ -640,7 +644,9 @@ export async function loadSceneReviewStationData(
     allTasksCount: allTasks.length,
     reviews,
     reviewerNames,
-    approvedGenerationTaskId: latestApproval?.generation_task_id ?? null,
+    approvedGenerationTaskId: scene.status === "APPROVED"
+      ? scene.approved_task_id ?? latestApproval?.generation_task_id ?? null
+      : null,
     openCriticalCount,
   };
 }

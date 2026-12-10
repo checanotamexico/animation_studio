@@ -79,13 +79,13 @@ export default async function ProjectTeamPage({
         <ChevronRight className="h-3.5 w-3.5" />
         <span className="text-foreground">{project.title}</span>
         <ChevronRight className="h-3.5 w-3.5" />
-        <span className="text-indigo-300">Equipo</span>
+        <span className="text-[#C84B14]">Equipo</span>
       </div>
 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Users className="h-4 w-4 text-indigo-300" />
+            <Users className="h-4 w-4 text-[#C84B14]" />
             Equipo de {project.title}
           </CardTitle>
           <CardDescription>

@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+import { adapterSignal, AIProviderError } from "@/lib/ai/types";
 import { deflateSync } from "node:zlib";
 import { estimateClientCostUsd } from "@/lib/ai/providers";
 import type {
@@ -8,10 +10,6 @@ import type {
   AIProviderAdapter,
 } from "@/lib/ai/types";
 import type { GenerationTaskType } from "@/types/database";
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 function hashSeed(input: string): number {
   const digest = crypto.createHash("sha256").update(input).digest();
@@ -213,11 +211,12 @@ function generateAnimatedVideoStoryboardSvg(
   <circle cx="140" cy="180" r="56" fill="hsl(${hue2}, 85%, 65%)" opacity="0.45">
     <animate attributeName="cx" values="140;500;140" dur="4.5s" repeatCount="indefinite" />
   </circle>
-  <rect x="0" y="0" width="640" height="32" fill="#09090b" opacity="0.88" />
-  <rect x="0" y="316" width="640" height="44" fill="#09090b" opacity="0.9" />
-  <text x="16" y="21" fill="#a5b4fc" font-family="monospace" font-size="12">MOCK STUDIO · VIDEO_CLIP PREVIEW · 16:9 · SEED ${seed}</text>
-  <text x="16" y="342" fill="#e4e4e7" font-family="sans-serif" font-size="13">${snippet}</text>
-  <rect x="16" y="320" width="0" height="4" fill="#6366f1">
+  <rect x="0" y="0" width="640" height="32" fill="#132238" opacity="0.94" />
+  <rect x="0" y="0" width="8" height="32" fill="#FF6B2B" />
+  <rect x="0" y="316" width="640" height="44" fill="#132238" opacity="0.94" />
+  <text x="18" y="21" fill="#F7F4EE" font-family="monospace" font-size="12" font-weight="bold">MICHIESTUDIO · VIDEO_CLIP PREVIEW · 16:9 · SEED ${seed}</text>
+  <text x="16" y="342" fill="#F7F4EE" font-family="sans-serif" font-size="13">${snippet}</text>
+  <rect x="16" y="320" width="0" height="4" fill="#FF6B2B">
     <animate attributeName="width" values="0;608;0" dur="4.5s" repeatCount="indefinite" />
   </rect>
 </svg>`;
@@ -263,20 +262,25 @@ export class MockStudioAdapter implements AIProviderAdapter {
 
     // Simular latencia realista (2.0s - 3.5s)
     const simulatedLatencyMs = 2000 + (seed % 1500);
-    await sleep(simulatedLatencyMs);
+    const signal = adapterSignal(input);
+    if (input.attempt === 1 && input.prompt.includes("[SIMULATE_TIMEOUT]")) {
+      try {
+        await sleep(1000, undefined, { signal: AbortSignal.any([signal, AbortSignal.timeout(25)]) });
+      } catch {
+        throw new AIProviderError("TIMEOUT", true, "Tiempo de espera simulado.");
+      }
+    }
+    await sleep(simulatedLatencyMs, undefined, { signal });
+    if (input.attempt === 1 && input.prompt.includes("[SIMULATE_429]")) {
+      throw AIProviderError.fromHttp(429);
+    }
 
     // Fallo controlado para probar resiliencia y reintentos (FR-017)
     if (input.prompt.includes("[SIMULATE_ERROR]")) {
-      throw new Error(
+      throw new AIProviderError("SIMULATED", false,
         "Fallo simulado del proveedor mock-studio ([SIMULATE_ERROR] detectado en el prompt). Reintenta corrigiendo el prompt sin perder el historial.",
       );
     }
-
-    const estimate = await this.estimateCost({
-      taskType: input.taskType,
-      model: input.model,
-      prompt: input.prompt,
-    });
 
     const elapsedMs = Date.now() - started;
 
@@ -297,8 +301,8 @@ export class MockStudioAdapter implements AIProviderAdapter {
 
       return {
         resultText,
-        costAmount: estimate.amount,
-        costCurrency: estimate.currency,
+        costSource: "ESTIMATE",
+        costCurrency: "USD",
         providerMetadata: {
           simulated: true,
           seed,
@@ -319,8 +323,8 @@ export class MockStudioAdapter implements AIProviderAdapter {
           contentType: "image/png",
           extension: "png",
         },
-        costAmount: estimate.amount,
-        costCurrency: estimate.currency,
+        costSource: "ESTIMATE",
+        costCurrency: "USD",
         providerMetadata: {
           simulated: true,
           seed,
@@ -340,8 +344,8 @@ export class MockStudioAdapter implements AIProviderAdapter {
           contentType: "audio/wav",
           extension: "wav",
         },
-        costAmount: estimate.amount,
-        costCurrency: estimate.currency,
+        costSource: "ESTIMATE",
+        costCurrency: "USD",
         providerMetadata: {
           simulated: true,
           seed,
@@ -361,8 +365,8 @@ export class MockStudioAdapter implements AIProviderAdapter {
         contentType: "image/svg+xml",
         extension: "svg",
       },
-      costAmount: estimate.amount,
-      costCurrency: estimate.currency,
+      costSource: "ESTIMATE",
+      costCurrency: "USD",
       providerMetadata: {
         simulated: true,
         seed,

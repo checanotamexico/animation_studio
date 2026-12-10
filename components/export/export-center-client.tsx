@@ -111,7 +111,7 @@ function CheckList({ title, checks }: { title: string; checks: ValidationCheck[]
             ) : (
               <XCircle className="mt-0.5 h-3 w-3 shrink-0 text-red-400" />
             )}
-            <span className={c.passed ? "text-muted-foreground" : "text-red-200"}>
+            <span className={c.passed ? "text-muted-foreground" : "text-red-800"}>
               {c.label} — <span className="font-mono">{c.detail}</span>
             </span>
           </li>
@@ -348,7 +348,7 @@ export function ExportCenterClient({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-sm font-semibold text-indigo-300">
+            <p className="text-sm font-semibold text-[#C84B14]">
               Master MP4 + paquete de producción
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -364,8 +364,8 @@ export function ExportCenterClient({
           role="alert"
           className={`rounded-lg border p-3.5 text-sm ${
             feedback.type === "error"
-              ? "border-red-500/40 bg-red-500/10 text-red-200"
-              : "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+              ? "border-red-500/40 bg-red-500/10 text-red-800"
+              : "border-emerald-500/40 bg-emerald-500/10 text-[#126B47]"
           }`}
         >
           {feedback.message}
@@ -470,7 +470,7 @@ export function ExportCenterClient({
                       ? ` / obj. ${formatDuration(selectedEpisode.episode.target_duration_sec)}`
                       : ""}
                   </Badge>
-                  <Badge variant="outline" className="text-amber-300">
+                  <Badge variant="outline" className="text-amber-800">
                     <Coins className="mr-1 h-3 w-3" />$
                     {selectedEpisode.totalEpisodeAiCostUsd.toFixed(4)}
                   </Badge>
@@ -480,12 +480,12 @@ export function ExportCenterClient({
 
             <CardContent className="space-y-4">
               {!selectedEpisode.isExportable && (
-                <div className="flex flex-col justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-200 sm:flex-row sm:items-center">
+                <div className="flex flex-col justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-800 sm:flex-row sm:items-center">
                   <div>
                     <p className="font-semibold">
                       Episodio bloqueado por Puertas de Calidad (FR-022)
                     </p>
-                    <p className="mt-0.5 text-amber-200/85">
+                    <p className="mt-0.5 text-amber-800/85">
                       Estado actual:{" "}
                       <code className="font-mono">
                         {selectedEpisode.episode.status}
@@ -509,12 +509,12 @@ export function ExportCenterClient({
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background/50 p-3 text-xs">
                 <span className="text-muted-foreground">Guion maestro:</span>
                 {selectedEpisode.approvedScript ? (
-                  <span className="font-mono text-emerald-300">
+                  <span className="font-mono text-[#126B47]">
                     v{selectedEpisode.approvedScript.versionNumber} ·{" "}
                     {selectedEpisode.approvedScript.title} (APPROVED ✓)
                   </span>
                 ) : (
-                  <span className="text-amber-300">
+                  <span className="text-amber-800">
                     Sin versión de guion aprobada
                   </span>
                 )}
@@ -615,7 +615,7 @@ export function ExportCenterClient({
 
             <CardContent>
               {!canExport && (
-                <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800">
                   Solo los roles <code className="font-mono">EDITOR</code>,{" "}
                   <code className="font-mono">CREATIVE_DIRECTOR</code> y{" "}
                   <code className="font-mono">PRODUCER_ADMIN</code> pueden
@@ -651,7 +651,7 @@ export function ExportCenterClient({
                 </div>
 
                 <div className="space-y-1.5 rounded-lg border border-border bg-background/50 p-3 text-[11px] text-muted-foreground">
-                  <p className="font-semibold uppercase tracking-wider text-[10px] text-indigo-300">Entregables (PD-05)</p>
+                  <p className="font-semibold uppercase tracking-wider text-[10px] text-[#C84B14]">Entregables (PD-05)</p>
                   {[MASTER_16_9, VERTICAL_9_16, PRODUCTION_BUNDLE].map((p) => (
                     <p key={p.id}>
                       <span className="font-medium text-foreground">{p.label}</span> · {p.description}
@@ -755,7 +755,7 @@ export function ExportCenterClient({
 
                 {/* Compliance Checklist (Sección 16 del PRD) */}
                 <div className="space-y-2.5 rounded-lg border border-border bg-background/50 p-3.5 text-xs">
-                  <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-emerald-300">
+                  <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-[#126B47]">
                     <ShieldCheck className="h-3.5 w-3.5" />
                     Confirmación Humana de Derechos (Sección 16)
                   </p>
@@ -915,10 +915,10 @@ export function ExportCenterClient({
                           </p>
                         )}
                         {row.status === "FAILED" && row.failure_reason && (
-                          <p className="max-w-2xl text-[11px] text-red-300">{row.failure_reason}</p>
+                          <p className="max-w-2xl text-[11px] text-red-800">{row.failure_reason}</p>
                         )}
                         {row.status === "VALIDATING" && (
-                          <p className="text-[11px] text-emerald-300">
+                          <p className="text-[11px] text-[#126B47]">
                             Validación automática superada{validation.checked_at
                               ? ` (${new Date(validation.checked_at).toLocaleTimeString("es-MX", { timeStyle: "short" })})`
                               : ""}
@@ -1032,7 +1032,7 @@ export function ExportCenterClient({
                     SHA-256: {inspectExport.exportRow.checksum_sha256}
                   </p>
                 )}
-                <pre className="max-h-[360px] overflow-auto rounded-lg border border-border bg-background p-4 font-mono text-[11px] leading-relaxed text-indigo-100">
+                <pre className="max-h-[360px] overflow-auto rounded-lg border border-border bg-background p-4 font-mono text-[11px] leading-relaxed text-[#C84B14]">
                   {JSON.stringify(
                     {
                       technical_metadata: inspectExport.exportRow.technical_metadata,

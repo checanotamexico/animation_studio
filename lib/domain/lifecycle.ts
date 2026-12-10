@@ -92,7 +92,11 @@ export function isEpisodeLocked(status: EpisodeStatus): boolean {
   return status === "APPROVED" || status === "EXPORTED";
 }
 
-/** Estados en los que se revisa (aprueba o rechaza) el plan de escenas. */
+/**
+ * Estados en los que se revisa (aprueba o rechaza) el plan de escenas. En
+ * producción también, porque editar una escena invalida el plan (S3) y la
+ * generación exige un plan vigente.
+ */
 export function canReviewScenePlan(status: EpisodeStatus): boolean {
-  return status === "DRAFT" || status === "IN_PREP";
+  return status === "DRAFT" || status === "IN_PREP" || status === "IN_PRODUCTION";
 }

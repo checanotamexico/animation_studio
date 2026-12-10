@@ -29,7 +29,7 @@ export default async function WorkspaceProductionPage() {
     <div className="space-y-8">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <p className="text-xs font-mono uppercase tracking-wider text-indigo-300">
+          <p className="text-xs font-mono uppercase tracking-wider text-[#C84B14]">
             Motor Asíncrono IA · Fase 3
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight">

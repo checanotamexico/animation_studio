@@ -163,7 +163,7 @@ select is(
 );
 select throws_ok(
   $$ update public.exports set master_uri = 'otro.mp4' where id = '90000000-0000-4000-a000-000000000001' $$,
-  '22023', null,
+  '42501', null,
   'un master aprobado es inmutable'
 );
 

@@ -58,10 +58,8 @@ select throws_ok(
   null,
   'la URI de una versión aprobada es inmutable'
 );
-select throws_ok(
-  $$ delete from public.assets where id = '50000000-0000-4000-a000-000000000001' $$,
-  '22023',
-  null,
+select is_empty(
+  $$ delete from public.assets where id = '50000000-0000-4000-a000-000000000001' returning id $$,
   'una versión aprobada no se puede eliminar'
 );
 

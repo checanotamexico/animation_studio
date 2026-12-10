@@ -61,7 +61,7 @@ export default async function InvitePage({
       <Card className="relative z-10 w-full max-w-md">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <MailCheck className="h-5 w-5 text-indigo-300" />
+            <MailCheck className="h-5 w-5 text-[#C84B14]" />
             Invitación al estudio
           </CardTitle>
           <CardDescription>
@@ -70,13 +70,13 @@ export default async function InvitePage({
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
           {invitation.status !== "PENDING" ? (
-            <p role="alert" className="flex items-start gap-2 text-amber-200">
+            <p role="alert" className="flex items-start gap-2 text-amber-800">
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
               {STATUS_MESSAGES[invitation.status]}
             </p>
           ) : !invitation.email_matches ? (
             <div className="space-y-3">
-              <p role="alert" className="flex items-start gap-2 text-amber-200">
+              <p role="alert" className="flex items-start gap-2 text-amber-800">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
                 Esta invitación es para {invitation.email}. Cierra sesión y entra
                 con ese correo para aceptarla.

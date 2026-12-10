@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -11,7 +11,7 @@ import {
   Sparkles,
   Wand2,
 } from "lucide-react";
-import { createGenerationTaskAction } from "@/app/actions/production";
+import { createGenerationTaskAction, generationPreflightAction, type GenerationPreflight } from "@/app/actions/production";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -82,6 +82,24 @@ export function GenerateSceneDialog({
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() =>
     generateClientKey(scene.sceneId),
   );
+  const [validation, setValidation] = useState<{ key: string; data?: GenerationPreflight; error?: string }>();
+  const [overrideKey, setOverrideKey] = useState<string>();
+  const validationKey = JSON.stringify([scene.sceneId, taskType, provider, model, prompt]);
+  const currentValidation = validation?.key === validationKey ? validation : undefined;
+  const preflight = currentValidation?.data;
+  const budgetOverride = overrideKey === validationKey;
+  const canSubmit = Boolean(preflight && !preflight.error && (!preflight.over_budget || (preflight.allow_override && budgetOverride)));
+
+  useEffect(() => {
+    if (!open || prompt.trim().length < 5) return;
+    let current = true;
+    const timer = setTimeout(async () => {
+      const result = await generationPreflightAction({ sceneId: scene.sceneId, taskType, provider, model, prompt });
+      if (current) setValidation({ key: validationKey, data: result.preflight, error: result.error });
+    }, 300);
+    return () => { current = false; clearTimeout(timer); };
+  }, [open, scene.sceneId, taskType, provider, model, prompt, validationKey]);
+
   const [error, setError] = useState<string | null>(null);
   const [createdTaskId, setCreatedTaskId] = useState<string | null>(null);
 
@@ -139,6 +157,8 @@ export function GenerateSceneDialog({
     setOpen(nextOpen);
     if (nextOpen) {
       setError(null);
+      setValidation(undefined);
+      setOverrideKey(undefined);
       setCreatedTaskId(null);
       setIdempotencyKey(generateClientKey(scene.sceneId));
       if (!prompt.trim()) {
@@ -213,6 +233,7 @@ export function GenerateSceneDialog({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!canSubmit) return;
     setError(null);
 
     startTransition(async () => {
@@ -226,6 +247,7 @@ export function GenerateSceneDialog({
         prompt,
         templateId: templateId === "none" ? null : templateId,
         idempotencyKey,
+        budgetOverride,
       });
 
       if (res.error) {
@@ -243,7 +265,7 @@ export function GenerateSceneDialog({
         <Button
           type="button"
           size="sm"
-          className="bg-indigo-600 hover:bg-indigo-500 text-white"
+          className="bg-[#FF6B2B] hover:bg-[#E85B1E] text-white"
           disabled={disabled}
           title={
             disabled
@@ -259,7 +281,7 @@ export function GenerateSceneDialog({
       <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-indigo-400" />
+            <Sparkles className="h-5 w-5 text-[#FF6B2B]" />
             Lanzar Generación IA · Escena #{scene.orderIndex}
           </DialogTitle>
           <DialogDescription>
@@ -271,19 +293,19 @@ export function GenerateSceneDialog({
 
         {createdTaskId ? (
           <div className="space-y-4 py-3">
-            <div className="flex items-start gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-200">
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+            <div className="flex items-start gap-3 rounded-lg border border-[#1E9E6A]/40 bg-[#1E9E6A]/10 p-4 text-sm text-[#126B47]">
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#1E9E6A]" />
               <div className="space-y-1">
                 <p className="font-semibold">
-                  Tarea encolada y procesamiento iniciado en segundo plano
+                  Tarea encolada para procesamiento en segundo plano
                 </p>
-                <p className="text-xs text-emerald-200/85">
+                <p className="text-xs text-[#126B47]/85">
                   ID de tarea:{" "}
                   <code className="font-mono">{createdTaskId.slice(0, 8)}…</code>{" "}
                   · Proveedor: <code className="font-mono">{provider}</code> (
                   <code className="font-mono">{model}</code>)
                 </p>
-                <p className="text-xs text-emerald-200/80">
+                <p className="text-xs text-[#126B47]/80">
                   El worker actualizará el estado automáticamente a{" "}
                   <code className="font-mono">COMPLETED</code> (o{" "}
                   <code className="font-mono">FAILED</code>) y registrará costos
@@ -310,12 +332,12 @@ export function GenerateSceneDialog({
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
-            {error && (
+            {(error || currentValidation?.error || preflight?.error) && (
               <div
                 role="alert"
-                className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200"
+                className="rounded-lg border border-red-600/35 bg-red-50 p-3 text-sm text-red-800"
               >
-                {error}
+                {error || currentValidation?.error || preflight?.error}
               </div>
             )}
 
@@ -429,7 +451,7 @@ export function GenerateSceneDialog({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-7 text-xs text-indigo-300"
+                  className="h-7 text-xs text-[#C84B14]"
                   onClick={() => setPrompt(buildDefaultPrompt())}
                   disabled={isPending}
                 >
@@ -449,7 +471,7 @@ export function GenerateSceneDialog({
               />
               <p className="text-[11px] text-muted-foreground">
                 Tip de QA (FR-017): incluye{" "}
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-amber-300">
+                <code className="rounded bg-muted px-1 py-0.5 font-mono text-[#B84312]">
                   [SIMULATE_ERROR]
                 </code>{" "}
                 con <code className="font-mono">mock-studio</code> para simular
@@ -458,9 +480,9 @@ export function GenerateSceneDialog({
             </div>
 
             {/* Cost Estimate Banner (PRD 6.2) */}
-            <div className="flex flex-col justify-between gap-2 rounded-lg border border-indigo-500/30 bg-indigo-500/10 p-3.5 sm:flex-row sm:items-center">
+            <div className="flex flex-col justify-between gap-2 rounded-lg border border-[#FF6B2B]/35 bg-[#FF6B2B]/10 p-3.5 sm:flex-row sm:items-center">
               <div className="flex items-center gap-2.5">
-                <Coins className="h-4 w-4 text-amber-300 shrink-0" />
+                <Coins className="h-4 w-4 text-[#B84312] shrink-0" />
                 <div className="text-xs">
                   <p className="font-semibold text-foreground">
                     Estimación de Costo antes de ejecutar (PRD 6.2)
@@ -475,6 +497,27 @@ export function GenerateSceneDialog({
               </Badge>
             </div>
 
+
+            <div className="space-y-1 rounded-md border p-3 text-sm" aria-live="polite">
+              {!currentValidation && prompt.trim().length >= 5 && <p>Comprobando el plan y el presupuesto…</p>}
+              {preflight && (
+                <>
+                  <p>Gasto del proyecto: {preflight.project_spent.toFixed(4)} USD</p>
+                  <p>Gasto del episodio: {preflight.episode_spent.toFixed(4)} USD</p>
+                  <p>Reservado para el episodio: {preflight.episode_reserved.toFixed(4)} USD</p>
+                  <p>Disponible: {preflight.remaining === null ? "Sin límite" : preflight.remaining.toFixed(4) + " USD"}</p>
+                  {preflight.over_budget && <p role="alert">La estimación supera el presupuesto disponible.</p>}
+                  {preflight.over_budget && preflight.allow_override && (
+                    <label className="flex gap-2">
+                      <input type="checkbox" checked={budgetOverride} onChange={(event) =>
+                        setOverrideKey(event.target.checked ? validationKey : undefined)} />
+                      Confirmo exceder el límite para este intento
+                    </label>
+                  )}
+                </>
+              )}
+            </div>
+
             <DialogFooter className="pt-2">
               <Button
                 type="button"
@@ -484,7 +527,7 @@ export function GenerateSceneDialog({
               >
                 Cancelar
               </Button>
-              <Button type="submit" disabled={isPending || !prompt.trim()}>
+              <Button type="submit" disabled={isPending || !canSubmit}>
                 {isPending ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />

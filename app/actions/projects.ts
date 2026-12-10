@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { logAuditEvent } from "@/lib/audit";
 import {
   AuthorizationError,
   PROJECT_TEAM_ROLES,
@@ -14,6 +13,7 @@ import {
   PROJECT_STATUS_LABELS,
 } from "@/lib/domain/lifecycle";
 import type { Json, ProjectStatus } from "@/types/database";
+import { logAuditEvent } from "@/lib/audit";
 
 export interface ProjectActionState {
   error?: string;
@@ -85,20 +85,6 @@ export async function createProjectAction(
       };
     }
 
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "PROJECT_CREATED",
-      entityType: "project",
-      entityId: project.id,
-      metadata: {
-        title: project.title,
-        format: project.format,
-        style: project.style,
-        status: project.status,
-      },
-    });
-
     revalidatePath("/dashboard/projects");
     revalidatePath("/dashboard");
 
@@ -123,7 +109,7 @@ export async function updateProjectStatusAction(input: {
   }
 
   try {
-    const { supabase, user, workspaceId } = await requireProjectManager(
+    const { supabase, workspaceId } = await requireProjectManager(
       parsed.data.workspaceId,
     );
 
@@ -157,22 +143,6 @@ export async function updateProjectStatusAction(input: {
     if (updateError) {
       return { error: updateError.message };
     }
-
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action:
-        parsed.data.status === "ARCHIVED"
-          ? "PROJECT_ARCHIVED"
-          : "PROJECT_STATUS_CHANGED",
-      entityType: "project",
-      entityId: existing.id,
-      metadata: {
-        title: existing.title,
-        previous_status: existing.status,
-        new_status: parsed.data.status,
-      },
-    });
 
     revalidatePath("/dashboard/projects");
     revalidatePath("/dashboard");

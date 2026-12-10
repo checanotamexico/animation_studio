@@ -5,13 +5,17 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 import { getAIAdapter } from "@/lib/ai/registry";
-import { processGenerationTask } from "@/lib/ai/worker";
-import { logAuditEvent } from "@/lib/audit";
+import { processGenerationBatch } from "@/lib/ai/worker";
+import { generationEvent, generationSpan } from "@/lib/ai/observability";
+import { AI_PROVIDER_CATALOG } from "@/lib/ai/providers";
+import { createClient } from "@/lib/supabase/server";
+import { createWorkerSupabaseClient } from "@/lib/supabase/worker-client";
 import {
   ASSET_EDIT_ROLES,
   AuthorizationError,
   GENERATION_ROLES,
   requireProjectAccess,
+  requireEpisodeInProject,
   requireWorkspaceRole,
 } from "@/lib/auth/permissions";
 import { STUDIO_ASSETS_BUCKET } from "@/lib/domain/metadata";
@@ -43,6 +47,7 @@ const createTaskSchema = z.object({
     .min(5, "El prompt debe tener al menos 5 caracteres.")
     .max(6000, "El prompt es demasiado largo."),
   templateId: z.string().uuid().optional().nullable(),
+  budgetOverride: z.boolean().optional(),
   idempotencyKey: z.string().trim().min(8).max(120).optional(),
 });
 
@@ -103,11 +108,14 @@ const createTemplateSchema = z.object({
   defaultModel: z.string().trim().min(2).default("mock-studio-v1"),
 });
 
-/**
- * Crea una tarea de generación asíncrona (`QUEUED`) con `idempotency_key`,
- * registra `GENERATION_STARTED` en `audit_logs` y programa la ejecución
- * en segundo plano vía Next.js `after()` (NFR-005).
- */
+function triggerImmediateWorker() {
+  if (process.env.GENERATION_IMMEDIATE_WORKER !== "true") return;
+  after(async () => {
+    try { await processGenerationBatch(); }
+    catch (error) { generationEvent("generation.immediate_worker_error", {}, "WORKER", error); }
+  });
+}
+
 export async function createGenerationTaskAction(input: {
   projectId: string;
   episodeId: string;
@@ -118,6 +126,7 @@ export async function createGenerationTaskAction(input: {
   prompt: string;
   templateId?: string | null;
   idempotencyKey?: string;
+  budgetOverride?: boolean;
 }): Promise<ProductionActionResult> {
   const parsed = createTaskSchema.safeParse(input);
   if (!parsed.success) {
@@ -125,10 +134,11 @@ export async function createGenerationTaskAction(input: {
   }
 
   try {
-    const { supabase, user, workspaceId } = await requireProjectAccess(
+    const { supabase, user } = await requireProjectAccess(
       parsed.data.projectId,
       GENERATION_ROLES,
     );
+    await requireEpisodeInProject(parsed.data.projectId, parsed.data.episodeId, supabase);
 
     // Verificar que el adaptador exista y esté configurado
     const adapter = getAIAdapter(parsed.data.provider);
@@ -138,7 +148,9 @@ export async function createGenerationTaskAction(input: {
       };
     }
 
-    if (!adapter.supportedTaskTypes.includes(parsed.data.taskType)) {
+    if (!AI_PROVIDER_CATALOG.some((entry) => entry.provider === parsed.data.provider && entry.models.some(
+      (model) => model.id === parsed.data.model && model.supportedTaskTypes.includes(parsed.data.taskType),
+    ))) {
       return {
         error: `El proveedor "${parsed.data.provider}" no soporta el tipo ${parsed.data.taskType}.`,
       };
@@ -166,81 +178,20 @@ export async function createGenerationTaskAction(input: {
       parsed.data.idempotencyKey ??
       `gen:${parsed.data.sceneId}:${Date.now()}:${crypto.randomUUID().slice(0, 8)}`;
 
-    // Comprobar idempotencia previa para evitar duplicados
-    const { data: existingByKey } = await supabase
-      .from("generation_tasks")
-      .select("id")
-      .eq("idempotency_key", idempotencyKey)
-      .maybeSingle();
-
-    if (existingByKey) {
-      return { success: true, taskId: existingByKey.id };
-    }
-
-    const { data: task, error: insertError } = await supabase
-      .from("generation_tasks")
-      .insert({
-        workspace_id: workspaceId,
-        scene_id: parsed.data.sceneId,
-        task_type: parsed.data.taskType,
-        attempt_number: 1,
-        provider: parsed.data.provider,
-        model: parsed.data.model,
-        prompt: parsed.data.prompt,
-        parameters: {
-          project_id: parsed.data.projectId,
-          episode_id: parsed.data.episodeId,
-          template_id: parsed.data.templateId ?? null,
-          estimated_cost_usd: estimate.amount,
-        },
-        status: "QUEUED",
-        progress: 0,
-        cost_amount: estimate.amount,
-        cost_currency: estimate.currency,
-        idempotency_key: idempotencyKey,
-        provider_metadata: {},
-        created_by: user.id,
+    const tags = { provider: parsed.data.provider, model: parsed.data.model, task_type: parsed.data.taskType };
+    const { data: taskId, error } = await generationSpan("generation.enqueue", tags, async () =>
+      createWorkerSupabaseClient().rpc("enqueue_generation", {
+        p_actor: user.id, p_scene: scene.id, p_type: parsed.data.taskType,
+        p_provider: parsed.data.provider, p_model: parsed.data.model, p_prompt: parsed.data.prompt,
+        p_parameters: { project_id: parsed.data.projectId, episode_id: parsed.data.episodeId, template_id: parsed.data.templateId ?? null },
+        p_estimate: estimate.amount, p_key: idempotencyKey, p_override: parsed.data.budgetOverride ?? false,
       })
-      .select("*")
-      .single();
-
-    if (insertError || !task) {
-      return {
-        error: insertError?.message ?? "No se pudo encolar la tarea de generación.",
-      };
+    );
+    if (error) {
+      generationEvent(error.code === "P0001" ? "generation.alert.budget" : "generation.enqueue_rejected", tags, error.code);
+      return { error: error.message };
     }
-
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "GENERATION_STARTED",
-      entityType: "generation_task",
-      entityId: task.id,
-      metadata: {
-        project_id: parsed.data.projectId,
-        episode_id: parsed.data.episodeId,
-        scene_id: parsed.data.sceneId,
-        scene_order: scene.order_index,
-        task_type: task.task_type,
-        provider: task.provider,
-        model: task.model,
-        estimated_cost_usd: estimate.amount,
-        idempotency_key: idempotencyKey,
-      },
-    });
-
-    // Capturar access_token de la sesión para ejecución en segundo plano sin cookies()
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    const accessToken = session?.access_token;
-
-    after(async () => {
-      await processGenerationTask(task.id, {
-        accessToken,
-        actorUserId: user.id,
-      });
-    });
+    triggerImmediateWorker();
 
     revalidatePath("/dashboard/production");
     revalidatePath(`/dashboard/projects/${parsed.data.projectId}/production`);
@@ -248,7 +199,7 @@ export async function createGenerationTaskAction(input: {
       `/dashboard/projects/${parsed.data.projectId}/episodes/${parsed.data.episodeId}`,
     );
 
-    return { success: true, taskId: task.id };
+    return { success: true, taskId };
   } catch (err) {
     if (err instanceof AuthorizationError) {
       return { error: err.message };
@@ -266,54 +217,23 @@ export async function cancelGenerationTaskAction(input: {
   workspaceId: string;
   taskId: string;
 }): Promise<ProductionActionResult> {
+  const parsed = z.object({ workspaceId: z.string().uuid(), taskId: z.string().uuid() }).safeParse(input);
+  if (!parsed.success) return { error: "Datos inválidos." };
+
   try {
-    const { supabase, user, workspaceId } = await requireWorkspaceRole(
+    const { supabase, workspaceId } = await requireWorkspaceRole(
       input.workspaceId,
       GENERATION_ROLES,
     );
 
-    const { data: task } = await supabase
-      .from("generation_tasks")
-      .select("id, status, provider, model, task_type")
-      .eq("id", input.taskId)
-      .eq("workspace_id", workspaceId)
-      .maybeSingle();
-
-    if (!task) {
-      return { error: "Tarea no encontrada." };
-    }
-
-    if (task.status !== "QUEUED") {
-      return {
-        error: `Solo se pueden cancelar tareas en estado QUEUED (actual: ${task.status}).`,
-      };
-    }
-
-    const { error } = await supabase
-      .from("generation_tasks")
-      .update({
-        status: "CANCELLED",
-        completed_at: new Date().toISOString(),
-      })
-      .eq("id", task.id)
-      .eq("status", "QUEUED");
+    const { data: task } = await supabase.from("generation_tasks").select("id")
+      .eq("id", parsed.data.taskId).eq("workspace_id", workspaceId).maybeSingle();
+    if (!task) return { error: "Tarea no encontrada." };
+    const { error } = await supabase.rpc("cancel_generation_task", { p_task_id: task.id });
 
     if (error) {
       return { error: error.message };
     }
-
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "GENERATION_CANCELLED",
-      entityType: "generation_task",
-      entityId: task.id,
-      metadata: {
-        task_type: task.task_type,
-        provider: task.provider,
-        model: task.model,
-      },
-    });
 
     revalidatePath("/dashboard/production");
     return { success: true, taskId: task.id };
@@ -376,69 +296,25 @@ export async function retryGenerationTaskAction(input: {
       prompt: nextPrompt,
     });
 
-    const nextAttempt = parentTask.attempt_number + 1;
-    const idempotencyKey = `retry:${parentTask.id}:a${nextAttempt}:${Date.now()}:${crypto.randomUUID().slice(0, 6)}`;
-
-    const { data: retryTask, error: insertError } = await supabase
-      .from("generation_tasks")
-      .insert({
-        workspace_id: workspaceId,
-        scene_id: parentTask.scene_id,
-        asset_id: parentTask.asset_id,
-        task_type: parentTask.task_type,
-        attempt_number: nextAttempt,
-        parent_task_id: parentTask.id,
-        provider: parentTask.provider,
-        model: parentTask.model,
-        prompt: nextPrompt,
-        parameters: parentTask.parameters,
-        status: "QUEUED",
-        progress: 0,
-        cost_amount: estimate.amount,
-        cost_currency: estimate.currency,
-        idempotency_key: idempotencyKey,
-        provider_metadata: {},
-        created_by: user.id,
+    const sceneId = parentTask.scene_id;
+    if (!sceneId) return { error: "La escena de esta tarea ya no existe." };
+    const tags = { provider: parentTask.provider, model: parentTask.model, task_type: parentTask.task_type };
+    const { data: taskId, error } = await generationSpan("generation.retry", tags, async () =>
+      createWorkerSupabaseClient().rpc("enqueue_generation", {
+        p_actor: user.id, p_scene: sceneId, p_type: parentTask.task_type,
+        p_provider: parentTask.provider, p_model: parentTask.model, p_prompt: nextPrompt,
+        p_parameters: parentTask.parameters, p_estimate: estimate.amount, p_key: "manual",
+        p_parent: parentTask.id,
       })
-      .select("*")
-      .single();
-
-    if (insertError || !retryTask) {
-      return {
-        error: insertError?.message ?? "No se pudo crear el intento de reintento.",
-      };
+    );
+    if (error) {
+      generationEvent(error.code === "P0001" ? "generation.alert.budget" : "generation.retry_rejected", tags, error.code);
+      return { error: error.message };
     }
-
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "GENERATION_RETRIED",
-      entityType: "generation_task",
-      entityId: retryTask.id,
-      metadata: {
-        parent_task_id: parentTask.id,
-        attempt_number: nextAttempt,
-        task_type: retryTask.task_type,
-        provider: retryTask.provider,
-        model: retryTask.model,
-        prompt_modified: nextPrompt !== parentTask.prompt,
-      },
-    });
-
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    const accessToken = session?.access_token;
-
-    after(async () => {
-      await processGenerationTask(retryTask.id, {
-        accessToken,
-        actorUserId: user.id,
-      });
-    });
+    triggerImmediateWorker();
 
     revalidatePath("/dashboard/production");
-    return { success: true, taskId: retryTask.id };
+    return { success: true, taskId };
   } catch (err) {
     if (err instanceof AuthorizationError) {
       return { error: err.message };
@@ -541,7 +417,7 @@ export async function promoteTaskToAssetAction(input: {
         license_info: {
           origin: "SYNTHETIC_INTERNAL",
           license_type: `Generación IA (${task.provider} / ${task.model})`,
-          source_attribution: `AI Animation Studio · Task ${task.id.slice(0, 8)}`,
+          source_attribution: `Michiestudio IA Animacion · Task ${task.id.slice(0, 8)}`,
           // WP-4.5: la salida de IA no trae licencia ni consentimiento
           // confirmados; alguien debe revisarlos antes de poder aprobarla.
           consent_confirmed: false,
@@ -560,27 +436,16 @@ export async function promoteTaskToAssetAction(input: {
       };
     }
 
-    await supabase
+    // Desde S1 los usuarios no actualizan generation_tasks; el vínculo lo
+    // escribe el backend de confianza tras verificar permiso y espacio.
+    const { error: linkError } = await createWorkerSupabaseClient()
       .from("generation_tasks")
       .update({ output_asset_id: asset.id })
-      .eq("id", task.id);
-
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "GENERATION_PROMOTED_TO_ASSET",
-      entityType: "asset",
-      entityId: asset.id,
-      metadata: {
-        project_id: parsed.data.projectId,
-        source_task_id: task.id,
-        asset_group_id: assetGroupId,
-        asset_name: asset.name,
-        asset_type: asset.type,
-        provider: task.provider,
-        model: task.model,
-      },
-    });
+      .eq("id", task.id)
+      .eq("workspace_id", task.workspace_id);
+    if (linkError) {
+      console.error("[production] No se pudo vincular la salida promovida:", linkError.message);
+    }
 
     revalidatePath("/dashboard/production");
     revalidatePath(`/dashboard/projects/${parsed.data.projectId}/production`);
@@ -646,19 +511,6 @@ export async function createPromptTemplateAction(
       return { error: error?.message ?? "No se pudo crear la plantilla." };
     }
 
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "PROMPT_TEMPLATE_CREATED",
-      entityType: "prompt_template",
-      entityId: template.id,
-      metadata: {
-        name: template.name,
-        task_type: template.task_type,
-        project_id: template.project_id,
-      },
-    });
-
     revalidatePath("/dashboard/production");
     revalidatePath("/dashboard/production/templates");
     if (template.project_id) {
@@ -678,8 +530,11 @@ export async function deletePromptTemplateAction(input: {
   workspaceId: string;
   templateId: string;
 }): Promise<{ error?: string }> {
+  const parsed = z.object({ workspaceId: z.string().uuid(), templateId: z.string().uuid() }).safeParse(input);
+  if (!parsed.success) return { error: "Datos inválidos." };
+
   try {
-    const { supabase, user, workspaceId } = await requireWorkspaceRole(
+    const { supabase, workspaceId } = await requireWorkspaceRole(
       input.workspaceId,
       GENERATION_ROLES,
     );
@@ -694,14 +549,6 @@ export async function deletePromptTemplateAction(input: {
       return { error: error.message };
     }
 
-    await logAuditEvent(supabase, {
-      workspaceId,
-      userId: user.id,
-      action: "PROMPT_TEMPLATE_DELETED",
-      entityType: "prompt_template",
-      entityId: input.templateId,
-    });
-
     revalidatePath("/dashboard/production");
     revalidatePath("/dashboard/production/templates");
 
@@ -711,5 +558,77 @@ export async function deletePromptTemplateAction(input: {
       return { error: err.message };
     }
     return { error: "Error inesperado al eliminar la plantilla." };
+  }
+}
+
+const budgetScope = z.object({ projectId: z.string().uuid(), episodeId: z.string().uuid() });
+
+export async function approveScenePlanAction(input: z.input<typeof budgetScope>) {
+  const parsed = budgetScope.safeParse(input);
+  if (!parsed.success) return { error: "Plan inválido." };
+  const { projectId, episodeId } = parsed.data;
+  try {
+    const { supabase } = await requireProjectAccess(projectId);
+    await requireEpisodeInProject(projectId, episodeId, supabase);
+    const { error } = await supabase.rpc("approve_scene_plan", { p_episode_id: episodeId });
+    if (error) return { error: error.message };
+    revalidatePath("/dashboard/projects/" + projectId + "/episodes/" + episodeId);
+    return { success: true };
+  } catch (error) {
+    return { error: error instanceof AuthorizationError ? error.message : "No se pudo aprobar el plan." };
+  }
+}
+
+const budgetSchema = budgetScope.extend({
+  projectBudget: z.number().min(0).max(99999999).nullable(),
+  episodeBudget: z.number().min(0).max(99999999).nullable(),
+  allowOverride: z.boolean(),
+});
+
+export async function configureGenerationBudgetAction(input: z.input<typeof budgetSchema>) {
+  const parsed = budgetSchema.safeParse(input);
+  if (!parsed.success) return { error: "Presupuesto inválido." };
+  const { projectId, episodeId, projectBudget, episodeBudget, allowOverride } = parsed.data;
+  try {
+    const { supabase } = await requireProjectAccess(projectId, ["PRODUCER_ADMIN"]);
+    const { error } = await supabase.rpc("configure_generation_budget", {
+      p_project: projectId, p_episode: episodeId, p_project_budget: projectBudget,
+      p_episode_budget: episodeBudget, p_allow_override: allowOverride,
+    });
+    if (error) return { error: error.message };
+    revalidatePath("/dashboard/projects/" + projectId + "/episodes/" + episodeId);
+    return { success: true };
+  } catch (error) {
+    return { error: error instanceof AuthorizationError ? error.message : "No se pudo guardar el presupuesto." };
+  }
+}
+
+const preflightSchema = createTaskSchema.pick({ sceneId: true, taskType: true, provider: true, model: true, prompt: true });
+export interface GenerationPreflight {
+  error: string | null;
+  project_spent: number;
+  episode_spent: number;
+  project_reserved: number;
+  episode_reserved: number;
+  remaining: number | null;
+  over_budget: boolean;
+  allow_override: boolean;
+}
+
+export async function generationPreflightAction(input: z.input<typeof preflightSchema>) {
+  const parsed = preflightSchema.safeParse(input);
+  if (!parsed.success) return { error: "Completa los datos de generación." };
+  const { sceneId, taskType, provider, model, prompt } = parsed.data;
+  try {
+    const adapter = getAIAdapter(provider);
+    const estimate = await adapter.estimateCost({ taskType, model, prompt });
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("validate_generation_preflight", {
+      p_scene_id: sceneId, p_task_type: taskType, p_estimate: estimate.amount,
+    });
+    if (error) return { error: error.message };
+    return { preflight: data as unknown as GenerationPreflight };
+  } catch {
+    return { error: "No se pudo consultar la validación previa." };
   }
 }

@@ -43,7 +43,7 @@ export default async function ProjectReviewInboxPage({
           <ChevronRight className="h-3.5 w-3.5" />
           <span className="text-foreground">{project.title}</span>
           <ChevronRight className="h-3.5 w-3.5" />
-          <span className="text-indigo-300">Revisión QA</span>
+          <span className="text-[#C84B14]">Revisión QA</span>
         </div>
 
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

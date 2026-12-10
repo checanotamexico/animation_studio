@@ -26,6 +26,7 @@ import {
   reorderSceneAction,
   unlinkAssetFromSceneAction,
   updateSceneAction,
+  changeSceneStatusAction,
   type SceneActionState,
 } from "@/app/actions/scenes";
 import { Badge } from "@/components/ui/badge";
@@ -63,7 +64,6 @@ import type { ProviderAvailabilityInfo } from "@/lib/ai/providers";
 import {
   ASSET_TYPE_LABELS,
   formatDuration,
-  SCENE_STATUS_ORDER,
 } from "@/lib/domain/metadata";
 import type { SceneStatus, Tables } from "@/types/database";
 
@@ -167,7 +167,7 @@ export function SceneBreakdownTab({
             <span className="font-mono font-semibold">{scenes.length}</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <Clock className="h-4 w-4 text-indigo-400" />
+            <Clock className="h-4 w-4 text-[#FF6B2B]" />
             <span className="text-muted-foreground">Duración acumulada:</span>
             <span className="font-mono font-semibold">
               {formatDuration(totalScenesDuration)}
@@ -200,7 +200,7 @@ export function SceneBreakdownTab({
             {createState.error && (
               <div
                 role="alert"
-                className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200"
+                className="rounded-lg border border-red-600/35 bg-red-50 p-3 text-sm text-red-800"
               >
                 {createState.error}
               </div>
@@ -365,7 +365,6 @@ function SceneCard({
   const [editDuration, setEditDuration] = useState(
     scene.duration_sec ? String(scene.duration_sec) : "",
   );
-  const [editStatus, setEditStatus] = useState<SceneStatus>(scene.status);
 
   // Inline add shot state
   const [shotType, setShotType] = useState("");
@@ -429,7 +428,6 @@ function SceneCard({
         action: editAction,
         dialogue: editDialogue,
         durationSec: editDuration,
-        status: editStatus,
       });
       if (res.error) {
         setError(res.error);
@@ -543,10 +541,26 @@ function SceneCard({
               <Link
                 href={`/dashboard/projects/${projectId}/review/scenes/${scene.id}`}
               >
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#1E9E6A]" />
                 Revisar
               </Link>
             </Button>
+
+            {canEdit && (scene.status === "DRAFT" || scene.status === "READY_TO_GENERATE") && (
+              <Button size="sm" variant="outline" disabled={isPending} onClick={() => {
+                setError(null);
+                startTransition(async () => {
+                  const result = await changeSceneStatusAction({
+                    projectId, episodeId, sceneId: scene.id,
+                    status: scene.status === "DRAFT" ? "READY_TO_GENERATE" : "DRAFT",
+                  });
+                  if (result.error) setError(result.error);
+                  else router.refresh();
+                });
+              }}>
+                {scene.status === "DRAFT" ? "Marcar lista para generar" : "Volver a borrador"}
+              </Button>
+            )}
 
             <GenerateSceneDialog
               projectId={projectId}
@@ -600,30 +614,11 @@ function SceneCard({
                   <DialogHeader>
                     <DialogTitle>Editar Escena #{scene.order_index}</DialogTitle>
                     <DialogDescription>
-                      Actualiza la descripción, acción, diálogo, duración y
-                      estado de la escena.
+                      Actualiza la descripción, acción, diálogo y duración de la escena.
                     </DialogDescription>
                   </DialogHeader>
                   <div className="space-y-4">
                     <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="space-y-2">
-                        <Label>Estado</Label>
-                        <Select
-                          value={editStatus}
-                          onValueChange={(v) => setEditStatus(v as SceneStatus)}
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {SCENE_STATUS_ORDER.map((st) => (
-                              <SelectItem key={st} value={st}>
-                                {st}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
                       <div className="space-y-2">
                         <Label>Duración (seg)</Label>
                         <Input
@@ -682,7 +677,7 @@ function SceneCard({
                   type="button"
                   variant="outline"
                   size="icon"
-                  className="h-8 w-8 text-red-400 hover:text-red-300"
+                  className="h-8 w-8 text-red-600 hover:text-red-800"
                   onClick={handleDeleteScene}
                   disabled={isPending}
                   title="Eliminar escena"
@@ -697,7 +692,7 @@ function SceneCard({
 
       <CardContent className="space-y-5">
         {error && (
-          <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-2.5 text-xs text-red-200">
+          <div className="rounded-lg border border-red-600/35 bg-red-50 p-2.5 text-xs text-red-800">
             {error}
           </div>
         )}
@@ -726,7 +721,7 @@ function SceneCard({
         <div className="space-y-3 rounded-lg border border-border bg-background/40 p-4">
           <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
             <div className="flex items-center gap-2">
-              <Link2 className="h-4 w-4 text-indigo-400" />
+              <Link2 className="h-4 w-4 text-[#FF6B2B]" />
               <h4 className="text-xs font-semibold uppercase tracking-wider text-foreground">
                 Activos Fijados en Escena (FR-012)
               </h4>
@@ -788,8 +783,8 @@ function SceneCard({
                   key={asset.id}
                   className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
                     asset.status === "APPROVED"
-                      ? "border-emerald-500/35 bg-emerald-500/10"
-                      : "border-amber-500/35 bg-amber-500/10"
+                      ? "border-[#1E9E6A]/35 bg-[#1E9E6A]/10"
+                      : "border-[#FF6B2B]/35 bg-[#FF6B2B]/10"
                   }`}
                 >
                   <Badge variant="outline" className="font-mono text-[10px]">
@@ -817,7 +812,7 @@ function SceneCard({
                       type="button"
                       onClick={() => handleUnlinkAsset(asset.id)}
                       disabled={isPending}
-                      className="text-muted-foreground hover:text-red-300 cursor-pointer"
+                      className="text-muted-foreground hover:text-red-800 cursor-pointer"
                       title="Desvincular activo"
                     >
                       <Unlink className="h-3.5 w-3.5" />
@@ -832,7 +827,7 @@ function SceneCard({
         {/* Shots Manager (FR-008) */}
         <div className="space-y-3 rounded-lg border border-border bg-background/40 p-4">
           <div className="flex items-center gap-2">
-            <Camera className="h-4 w-4 text-sky-400" />
+            <Camera className="h-4 w-4 text-[#2D4A73]" />
             <h4 className="text-xs font-semibold uppercase tracking-wider text-foreground">
               Tomas / Shots ({scene.shots.length})
             </h4>
@@ -873,7 +868,7 @@ function SceneCard({
                       type="button"
                       onClick={() => handleDeleteShot(shot.id)}
                       disabled={isPending}
-                      className="text-muted-foreground hover:text-red-400 cursor-pointer"
+                      className="text-muted-foreground hover:text-red-700 cursor-pointer"
                       title="Eliminar toma"
                     >
                       <Trash2 className="h-3.5 w-3.5" />

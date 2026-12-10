@@ -1,3 +1,4 @@
+import { GenerationControls } from "@/components/episodes/generation-controls";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import {
@@ -273,7 +274,7 @@ export default async function EpisodeDetailPage({
             {project.title}
           </Link>
           <ChevronRight className="h-3.5 w-3.5" />
-          <span className="text-indigo-300">Episodio #{episode.number}</span>
+          <span className="text-[#C84B14]">Episodio #{episode.number}</span>
         </div>
 
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
@@ -373,6 +374,16 @@ export default async function EpisodeDetailPage({
         }
       />
 
+      {role === "PRODUCER_ADMIN" && (
+        <GenerationControls
+          projectId={project.id}
+          episodeId={episode.id}
+          projectBudget={project.budget_usd}
+          episodeBudget={episode.budget_usd}
+          allowOverride={project.allow_admin_budget_override}
+        />
+      )}
+
       {/* Quality Gates Panel (FR-022 / AC-08) */}
       <QualityGatesCard
         projectId={project.id}
@@ -390,7 +401,7 @@ export default async function EpisodeDetailPage({
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm">
-              <Sparkles className="h-4 w-4 text-indigo-400" />
+              <Sparkles className="h-4 w-4 text-[#FF6B2B]" />
               Brief Creativo del Episodio (FR-006)
             </CardTitle>
             <CardDescription className="text-xs">

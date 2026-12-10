@@ -1,6 +1,6 @@
 -- =============================================================================
 -- AI Animation Studio — Fase 4: Revisión Humana, Aprobaciones y Puertas de Calidad
--- Archivo: supabase/migrations/20261101000400_phase4_review_quality_gates.sql
+-- Archivo: supabase/migrations/0004_phase4_review_quality_gates.sql
 -- Compatible con Supabase SQL Editor y Supabase CLI (`supabase db push`)
 -- =============================================================================
 

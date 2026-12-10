@@ -1,4 +1,4 @@
-# AI Animation Studio — MVP
+# Michiestudio IA Animacion — by Checa Nota México
 
 Plataforma web para coordinar producción audiovisual asistida por IA desde el brief hasta el master aprobado.
 
@@ -29,20 +29,15 @@ cp .env.example .env.local
 
 ### 3. Aplicar las migraciones SQL en Supabase
 
-Las migraciones viven en `supabase/migrations/` con prefijo de timestamp y se aplican en orden con Supabase CLI:
+Las migraciones viven en `supabase/migrations/` y la CLI las aplica en orden de versión (el prefijo antes del primer `_`). Las seis iniciales conservan los nombres `0001_…`–`0005_…` y `00021_…` con los que ya están registradas en el proyecto remoto; las posteriores usan prefijo de fecha y hora.
 
 ```bash
 npx supabase@3.5.0 link --project-ref <tu-project-ref>
+npx supabase@3.5.0 migration list
 npx supabase@3.5.0 db push
 ```
 
-> **Proyectos donde ya se aplicaron las migraciones a mano (SQL Editor) o con los nombres antiguos `0001_…`–`0005_…`:** registra las versiones como aplicadas antes del primer `db push`, para que la CLI no intente re-ejecutarlas:
->
-> ```bash
-> npx supabase@3.5.0 migration repair --status applied 20261101000000 20261101000100 20261101000200 20261101000300 20261101000400 20261101000500
-> ```
->
-> Si el historial remoto aún contiene las versiones antiguas (`0001`…`0005`), márcalas primero como revertidas con `migration repair --status reverted 0001 0002 0003 0004 0005`. Haz un respaldo antes y pruébalo primero en *staging*.
+> Revisa `migration list` antes del `db push`: solo deben aparecer como pendientes las migraciones nuevas. Haz un respaldo antes y pruébalo primero en *staging*.
 
 ### 4. Levantar en desarrollo
 
@@ -85,6 +80,16 @@ Para probar la administración de miembros, entra como `productor@studio.test` y
 - El ensamble del master usa **FFmpeg/ffprobe** en el servidor. En local basta con tenerlos en el `PATH`; en Vercel define `FFMPEG_PATH` y `FFPROBE_PATH` (por ejemplo con binarios estáticos incluidos en la función).
 - Las páginas de exportación declaran `maxDuration = 300`: el ensamble corre en segundo plano (`after()`) dentro de ese límite, sin cola dedicada.
 - Los archivos se suben **directo a Storage** con URL firmada. El bucket `studio-assets` acepta hasta 500 MB por archivo; en Supabase alojado, el límite global de Storage del proyecto también debe ser de al menos 500 MB.
+
+## Generación con IA: cola, costos y avisos (S3)
+
+- Las tareas de generación entran a una cola durable (pgmq) en la misma transacción que crea la tarea. El worker reclama intentos con un identificador de ejecución, envía *heartbeat* y un *reaper* recupera los intentos que lo pierden.
+- Antes de encolar se valida: plan de escenas aprobado y vigente (editar una escena lo invalida), activos aprobados y vinculados, voz configurada y presupuesto disponible. Producción define presupuestos en USD por proyecto y episodio.
+- El cron de Vercel ejecuta `GET /api/tasks/process` cada minuto. Configura `CRON_SECRET` e `INTERNAL_WORKER_TOKEN` con el mismo valor y `SUPABASE_SERVICE_ROLE_KEY` solo en el servidor. Verifica que el plan de Vercel permita una ejecución por minuto.
+- `GENERATION_IMMEDIATE_WORKER=true` dispara el worker justo después de encolar; la cola y el cron siguen siendo responsables de la recuperación.
+- `SENTRY_DSN` activa trazas, errores y alertas (`generation.alert.stalled`, `generation.alert.failure_rate`, `generation.alert.budget`).
+- Correo de revisión opcional: `RESEND_API_KEY`, `REVIEW_EMAIL_FROM` (remitente verificado) y `REVIEW_EMAIL_APP_URL` (origen HTTPS). Cada usuario lo activa desde **Avisos**.
+- En Supabase Auth habilita la escritura de auditoría en Postgres para que los accesos se copien a `audit_logs`.
 
 ## Pruebas
 

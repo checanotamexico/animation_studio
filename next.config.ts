@@ -5,6 +5,8 @@ import type { NextConfig } from "next";
 // mantiene el límite de cuerpo por defecto (1 MB).
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  distDir: process.env.NEXT_BUILD_DIR,
+  serverExternalPackages: ["@sentry/node"],
 };
 
 export default nextConfig;

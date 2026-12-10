@@ -18,7 +18,7 @@ export function ProfileForm({ displayName }: { displayName: string }) {
         </p>
       )}
       {state.success && (
-        <p role="status" className="text-sm text-emerald-300">
+        <p role="status" className="text-sm text-[#126B47]">
           Perfil actualizado.
         </p>
       )}

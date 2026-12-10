@@ -1,6 +1,6 @@
 -- =============================================================================
 -- AI Animation Studio — Patch de Privilegios SQL para rol `authenticated`
--- Archivo: supabase/migrations/20261101000100_grant_authenticated_privileges.sql
+-- Archivo: supabase/migrations/0002_grant_authenticated_privileges.sql
 --
 -- Proyectos recientes de Supabase (con claves sb_publishable_) no otorgan
 -- privilegios por defecto en tablas nuevas de `public` al rol `authenticated`.

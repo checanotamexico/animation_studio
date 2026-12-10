@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { NotificationBell } from "@/components/dashboard/notification-bell";
 import { DashboardSidebar } from "@/components/dashboard/sidebar";
 import {
   getActiveWorkspaceContext,
@@ -33,7 +34,7 @@ export default async function DashboardLayout({
   }
 
   const supabase = await createClient();
-  const [{ data: projectRows }, { data: profile }] = await Promise.all([
+  const [{ data: projectRows }, { data: profile }, { data: notifications }, { count: unread }] = await Promise.all([
     supabase
       .from("projects")
       .select("id, title, status")
@@ -45,6 +46,8 @@ export default async function DashboardLayout({
       .select("display_name")
       .eq("user_id", context.user.id)
       .maybeSingle(),
+    supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(15),
+    supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null),
   ]);
 
   const workspaceOptions = context.memberships.map((m) => ({
@@ -61,7 +64,7 @@ export default async function DashboardLayout({
   }));
 
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
+    <div className="flex min-h-screen flex-col bg-[#F7F4EE] md:flex-row">
       <DashboardSidebar
         activeWorkspaceId={context.activeWorkspace.id}
         workspaces={workspaceOptions}
@@ -71,7 +74,25 @@ export default async function DashboardLayout({
         role={context.role}
       />
       <main className="flex-1 overflow-x-hidden">
-        <div className="mx-auto max-w-6xl px-6 py-8">{children}</div>
+        <div className="mx-auto max-w-6xl px-6 py-7">
+          <div className="mb-5 flex items-center justify-between border-b border-border/80 pb-3.5">
+            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-[#2D3748]/80">
+              <span className="inline-block h-2 w-2 rounded-full bg-[#FF6B2B]" />
+              <span className="font-semibold text-[#132238]">
+                Michiestudio IA Animacion
+              </span>
+              <span className="hidden sm:inline text-[#2D3748]/50">·</span>
+              <span className="hidden sm:inline">by Checa Nota México</span>
+            </div>
+            <NotificationBell
+              key={user.id}
+              userId={user.id}
+              initial={notifications ?? []}
+              initialUnread={unread ?? 0}
+            />
+          </div>
+          {children}
+        </div>
       </main>
     </div>
   );

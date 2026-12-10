@@ -5,6 +5,7 @@ import { SceneReviewStationClient } from "@/components/review/scene-review-stati
 import {
   AuthorizationError,
   canMakeReviewDecisions,
+  canApproveContent,
   requireProjectAccess,
 } from "@/lib/auth/permissions";
 import { loadSceneReviewStationData } from "@/lib/review/queries";
@@ -60,14 +61,16 @@ export default async function SceneReviewStationPage({
           EP #{stationData.episode.number}
         </Link>
         <ChevronRight className="h-3.5 w-3.5" />
-        <span className="text-indigo-300">
+        <span className="text-[#C84B14]">
           Escena #{stationData.scene.order_index}
         </span>
       </div>
 
       <SceneReviewStationClient
         data={stationData}
-        canDecide={canMakeReviewDecisions(role)}
+        canDecide={canApproveContent(role)}
+        canReview={canMakeReviewDecisions(role)}
+        canRecommend={role === "QA_REVIEWER"}
       />
     </div>
   );

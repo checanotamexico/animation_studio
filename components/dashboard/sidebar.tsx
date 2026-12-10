@@ -6,7 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Box,
   CheckCircle2,
-  Clapperboard,
   Cpu,
   Film,
   FolderKanban,
@@ -21,7 +20,7 @@ import {
 } from "lucide-react";
 import { signOutAction } from "@/app/actions/auth";
 import { switchWorkspaceAction } from "@/app/actions/workspaces";
-import { Badge } from "@/components/ui/badge";
+import { MichiBrandLockup } from "@/components/brand/michi-brand";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -133,38 +132,37 @@ export function DashboardSidebar({
   }
 
   const navLinkClass = (active: boolean) =>
-    `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+    `relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
       active
-        ? "bg-primary/15 text-indigo-200 ring-1 ring-primary/30"
-        : "text-muted-foreground hover:bg-accent hover:text-foreground"
+        ? "bg-[#FF6B2B]/18 text-white font-semibold ring-1 ring-[#FF6B2B]/45 before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-1 before:rounded-full before:bg-[#FF6B2B]"
+        : "text-[#F7F4EE]/75 hover:bg-white/8 hover:text-white"
     }`;
 
   return (
-    <aside className="flex w-full shrink-0 flex-col border-b border-border bg-card/80 md:h-screen md:sticky md:top-0 md:w-72 md:border-b-0 md:border-r">
+    <aside className="flex w-full shrink-0 flex-col bg-[#132238] text-[#F7F4EE] border-b border-white/10 md:h-screen md:sticky md:top-0 md:w-72 md:border-b-0 md:border-r md:border-[#0B1626] shadow-[2px_0_16px_rgba(19,34,56,0.14)]">
+      {/* Top editorial brand accent bar */}
+      <div className="flex h-1.5 w-full shrink-0">
+        <div className="w-2/5 bg-[#FF6B2B]" />
+        <div className="flex-1 bg-[#1D3557]" />
+        <div className="w-1/5 bg-[#1E9E6A]" />
+      </div>
+
       {/* Brand */}
-      <div className="flex items-center gap-2.5 border-b border-border px-5 py-4">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/15 text-primary ring-1 ring-primary/30">
-          <Clapperboard className="h-5 w-5" />
-        </div>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold tracking-tight">
-            AI Animation Studio
-          </p>
-          <p className="text-[11px] font-mono text-muted-foreground">
-            MVP · v1.0 Completo
-          </p>
-        </div>
+      <div className="border-b border-white/10 px-4 py-4">
+        <Link href="/dashboard" className="block focus:outline-none">
+          <MichiBrandLockup variant="sidebar" />
+        </Link>
       </div>
 
       {/* Workspace Selector & Role */}
-      <div className="space-y-3 border-b border-border p-4">
+      <div className="space-y-3 border-b border-white/10 p-4">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#F7F4EE]/60">
             Workspace activo
           </span>
           <Link
             href="/onboarding?new=1"
-            className="inline-flex items-center gap-1 text-[11px] text-indigo-300 hover:text-indigo-200"
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#FF8A54] hover:text-[#FF6B2B] transition-colors"
           >
             <Plus className="h-3 w-3" />
             Nuevo
@@ -176,7 +174,10 @@ export function DashboardSidebar({
           onValueChange={handleWorkspaceChange}
           disabled={isSwitching}
         >
-          <SelectTrigger aria-label="Seleccionar workspace">
+          <SelectTrigger
+            aria-label="Seleccionar workspace"
+            className="border-white/15 bg-[#0E1A2B] text-[#F7F4EE] focus:ring-[#FF6B2B]"
+          >
             <SelectValue placeholder="Selecciona un workspace" />
           </SelectTrigger>
           <SelectContent>
@@ -188,24 +189,24 @@ export function DashboardSidebar({
           </SelectContent>
         </Select>
 
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/60 px-3 py-2">
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Shield className="h-3.5 w-3.5 text-indigo-400" />
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0E1A2B]/80 px-3 py-2">
+          <div className="flex items-center gap-1.5 text-xs text-[#F7F4EE]/75">
+            <Shield className="h-3.5 w-3.5 text-[#1E9E6A]" />
             <span>Rol</span>
           </div>
-          <Badge variant="default" className="font-mono text-[10px]">
+          <span className="inline-flex items-center rounded-md border border-[#1E9E6A]/40 bg-[#1E9E6A]/18 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#6EE7B7]">
             {role}
-          </Badge>
+          </span>
         </div>
-        <p className="text-[11px] text-muted-foreground">
-          Perfil: <span className="text-foreground">{ROLE_LABELS[role]}</span>
+        <p className="text-[11px] text-[#F7F4EE]/65">
+          Perfil: <span className="font-medium text-[#F7F4EE]">{ROLE_LABELS[role]}</span>
         </p>
       </div>
 
       {/* Navigation */}
       <nav className="flex-1 space-y-6 overflow-y-auto p-4">
         <div className="space-y-1">
-          <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#F7F4EE]/55">
             Estudio
           </p>
           <Link href="/dashboard" className={navLinkClass(isOverviewActive)}>
@@ -222,8 +223,8 @@ export function DashboardSidebar({
         </div>
 
         <div className="space-y-2">
-          <p className="px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Pipeline Completo
+          <p className="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#F7F4EE]/55">
+            Pipeline Editorial IA
           </p>
 
           {projects.length > 0 && activeProject && (
@@ -234,7 +235,7 @@ export function DashboardSidebar({
               >
                 <SelectTrigger
                   aria-label="Proyecto activo en navegación"
-                  className="h-8 text-xs bg-background/70"
+                  className="h-8 border-white/15 bg-[#0E1A2B] text-xs text-[#F7F4EE] focus:ring-[#FF6B2B]"
                 >
                   <SelectValue placeholder="Selecciona proyecto" />
                 </SelectTrigger>
@@ -303,23 +304,29 @@ export function DashboardSidebar({
       </nav>
 
       {/* Footer / User */}
-      <div className="border-t border-border p-4">
+      <div className="border-t border-white/10 bg-[#0E1A2B]/65 p-4">
         <Link
           href="/dashboard/profile"
-          className="mb-3 flex min-w-0 items-center gap-2 rounded-md p-1 hover:bg-accent"
+          className="mb-3 flex min-w-0 items-center gap-2 rounded-md p-1 hover:bg-white/10"
         >
-          <UserCircle className="h-5 w-5 shrink-0 text-muted-foreground" />
+          <UserCircle className="h-5 w-5 shrink-0 text-[#F7F4EE]/70" />
           <span className="min-w-0">
-            <span className="block truncate text-xs font-medium text-foreground">
+            <span className="block truncate text-xs font-medium text-[#F7F4EE]">
               {displayName ?? userEmail}
             </span>
-            <span className="block truncate text-[11px] text-muted-foreground">
-              {userEmail}
+            <span className="flex items-center gap-1.5 truncate text-[11px] text-[#F7F4EE]/60">
+              <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[#1E9E6A]" />
+              {displayName ? userEmail : "Sesión verificada"}
             </span>
           </span>
         </Link>
         <form action={signOutAction}>
-          <Button type="submit" variant="outline" size="sm" className="w-full">
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            className="w-full border-white/20 bg-transparent text-[#F7F4EE] hover:bg-white/10 hover:text-white hover:border-white/30"
+          >
             <LogOut className="h-3.5 w-3.5" />
             Cerrar sesión
           </Button>

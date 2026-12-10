@@ -168,7 +168,7 @@ export function PromptTemplatesManager({
             {state.error && (
               <div
                 role="alert"
-                className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200"
+                className="rounded-lg border border-red-600/35 bg-red-50 p-3 text-sm text-red-800"
               >
                 {state.error}
               </div>
@@ -301,7 +301,7 @@ export function PromptTemplatesManager({
                       key={v.key}
                       type="button"
                       onClick={() => insertVariable(v.key)}
-                      className="rounded border border-border bg-secondary/80 px-2 py-0.5 font-mono text-[11px] text-indigo-300 hover:border-primary cursor-pointer"
+                      className="rounded border border-border bg-secondary/80 px-2 py-0.5 font-mono text-[11px] text-[#C84B14] hover:border-primary cursor-pointer"
                       title={`Insertar ${v.label}`}
                     >
                       + {v.key}
@@ -347,7 +347,7 @@ export function PromptTemplatesManager({
       </div>
 
       {deleteError && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200">
+        <div className="rounded-lg border border-red-600/35 bg-red-50 p-3 text-sm text-red-800">
           {deleteError}
         </div>
       )}
@@ -394,7 +394,7 @@ export function PromptTemplatesManager({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-8 w-8 text-muted-foreground hover:text-red-400"
+                      className="h-8 w-8 text-muted-foreground hover:text-red-700"
                       onClick={() => handleDelete(tpl.id)}
                       disabled={isDeleting}
                       title="Eliminar plantilla"

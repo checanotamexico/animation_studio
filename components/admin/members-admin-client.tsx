@@ -90,7 +90,7 @@ function InviteForm({ workspaceId }: { workspaceId: string }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <UserPlus className="h-4 w-4 text-indigo-300" />
+          <UserPlus className="h-4 w-4 text-[#C84B14]" />
           Invitar a una persona
         </CardTitle>
         <CardDescription>
@@ -102,7 +102,7 @@ function InviteForm({ workspaceId }: { workspaceId: string }) {
         {state.error && (
           <div
             role="alert"
-            className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200"
+            className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-800"
           >
             {state.error}
           </div>
@@ -158,7 +158,7 @@ function InviteForm({ workspaceId }: { workspaceId: string }) {
             role="status"
             className="space-y-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm"
           >
-            <p className="text-emerald-200">
+            <p className="text-[#126B47]">
               Invitación creada para <strong>{state.email}</strong>
               {state.role ? ` como ${ROLE_LABELS[state.role]}` : ""}
               {state.expiresAt ? ` (vence el ${formatDate(state.expiresAt)})` : ""}.
@@ -362,7 +362,7 @@ function ReviewSettingsCard({
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <ShieldCheck className="h-4 w-4 text-indigo-300" />
+          <ShieldCheck className="h-4 w-4 text-[#C84B14]" />
           Reglas de aprobación
         </CardTitle>
       </CardHeader>

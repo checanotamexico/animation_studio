@@ -78,8 +78,8 @@ export function ReviewItemsTab({
           role="alert"
           className={`rounded-lg border p-3 text-sm ${
             feedback.type === "error"
-              ? "border-red-500/40 bg-red-500/10 text-red-200"
-              : "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+              ? "border-red-500/40 bg-red-500/10 text-red-800"
+              : "border-emerald-500/40 bg-emerald-500/10 text-[#126B47]"
           }`}
         >
           {feedback.message}

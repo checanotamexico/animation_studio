@@ -26,23 +26,29 @@ export function CreateWorkspaceForm({ userEmail }: { userEmail: string }) {
   );
 
   return (
-    <Card className="w-full max-w-lg border-border/80 bg-card/95 shadow-2xl">
+    <Card className="w-full max-w-lg border-[#DDD7C9] bg-white shadow-[0_14px_40px_rgba(19,34,56,0.12)]">
       <CardHeader className="space-y-2">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/15 text-primary ring-1 ring-primary/30">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#132238] text-[#FF6B2B]">
             <Building2 className="h-5 w-5" />
           </div>
           <div>
-            <CardTitle className="text-xl">Crea tu Workspace</CardTitle>
-            <CardDescription className="text-xs">
+            <CardTitle className="text-xl text-[#132238]">
+              Crea tu Workspace
+            </CardTitle>
+            <CardDescription className="text-xs text-[#2D3748]">
               Sesión iniciada como {userEmail}
             </CardDescription>
           </div>
         </div>
-        <p className="text-sm text-muted-foreground pt-1">
+        <p className="pt-1 text-sm text-[#2D3748]">
           Un workspace aísla proyectos, episodios, activos y registros de
           auditoría de tu estudio. Al crearlo se te asignará automáticamente el
-          rol <span className="font-mono text-indigo-300">PRODUCER_ADMIN</span>.
+          rol{" "}
+          <span className="rounded bg-[#132238]/10 px-1.5 py-0.5 font-mono text-xs font-semibold text-[#132238]">
+            PRODUCER_ADMIN
+          </span>
+          .
         </p>
       </CardHeader>
 
@@ -50,7 +56,7 @@ export function CreateWorkspaceForm({ userEmail }: { userEmail: string }) {
         {state.error && (
           <div
             role="alert"
-            className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200"
+            className="rounded-lg border border-red-600/35 bg-red-50 p-3 text-sm text-red-800"
           >
             {state.error}
           </div>
@@ -63,7 +69,7 @@ export function CreateWorkspaceForm({ userEmail }: { userEmail: string }) {
               id="name"
               name="name"
               type="text"
-              placeholder="Ej. Michi Animation Studios"
+              placeholder="Ej. Michiestudio IA Animacion"
               minLength={2}
               maxLength={80}
               required
@@ -73,14 +79,14 @@ export function CreateWorkspaceForm({ userEmail }: { userEmail: string }) {
 
           <input type="hidden" name="plan" value="free" />
 
-          <div className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/50 p-3 text-xs text-muted-foreground">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+          <div className="flex items-start gap-2.5 rounded-lg border border-[#1E9E6A]/30 bg-[#1E9E6A]/8 p-3 text-xs text-[#2D3748]">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#1E9E6A]" />
             <span>
               Esta operación ejecuta una transacción segura en Supabase que crea
               el workspace, registra tu membresía{" "}
-              <code className="font-mono text-foreground">ACTIVE</code> y guarda
-              el evento en{" "}
-              <code className="font-mono text-foreground">audit_logs</code>.
+              <code className="font-mono font-semibold text-[#132238]">ACTIVE</code>{" "}
+              y guarda el evento en{" "}
+              <code className="font-mono font-semibold text-[#132238]">audit_logs</code>.
             </span>
           </div>
 

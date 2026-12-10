@@ -155,12 +155,12 @@ export function DirectUploadField({
         </div>
       )}
       {uploaded && (
-        <p className="flex items-center gap-1.5 text-[11px] text-emerald-300" data-testid={`${id}-uploaded`}>
+        <p className="flex items-center gap-1.5 text-[11px] text-[#126B47]" data-testid={`${id}-uploaded`}>
           <CheckCircle2 className="h-3.5 w-3.5" /> {uploaded.filename} · {formatBytes(uploaded.size)} subido
         </p>
       )}
       {error && (
-        <p role="alert" className="flex items-center gap-1.5 text-[11px] text-red-300">
+        <p role="alert" className="flex items-center gap-1.5 text-[11px] text-red-800">
           <XCircle className="h-3.5 w-3.5" /> {error}
         </p>
       )}

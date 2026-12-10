@@ -81,6 +81,7 @@ export type ReviewTargetType =
   | "EXPORT";
 
 export type ReviewDecision =
+  | "QA_RECOMMENDED"
   | "APPROVED"
   | "CHANGES_REQUESTED"
   | "REJECTED"
@@ -101,6 +102,18 @@ export type Database = {
   };
   public: {
     Tables: {
+      notification_preferences: {
+        Row: { user_id: string; review_email: boolean; updated_at: string };
+        Insert: { user_id: string; review_email?: boolean };
+        Update: { review_email?: boolean };
+        Relationships: [];
+      };
+      notifications: {
+        Row: { id: string; user_id: string; type: string; entity_type: string; entity_id: string; payload: Json; created_at: string; read_at: string | null };
+        Insert: { user_id: string; type: string; entity_type: string; entity_id: string; payload?: Json };
+        Update: { read_at?: string | null };
+        Relationships: [];
+      };
       workspaces: {
         Row: {
           id: string;
@@ -174,6 +187,8 @@ export type Database = {
       };
       projects: {
         Row: {
+          budget_usd: number | null;
+          allow_admin_budget_override: boolean;
           id: string;
           workspace_id: string;
           title: string;
@@ -186,6 +201,8 @@ export type Database = {
           created_by: string | null;
         };
         Insert: {
+          budget_usd?: number | null;
+          allow_admin_budget_override?: boolean;
           id?: string;
           workspace_id: string;
           title: string;
@@ -198,6 +215,8 @@ export type Database = {
           created_by?: string | null;
         };
         Update: {
+          budget_usd?: number | null;
+          allow_admin_budget_override?: boolean;
           id?: string;
           workspace_id?: string;
           title?: string;
@@ -221,6 +240,9 @@ export type Database = {
       };
       episodes: {
         Row: {
+          budget_usd: number | null;
+          scene_plan_approved_at: string | null;
+          scene_plan_approved_by: string | null;
           id: string;
           project_id: string;
           number: number;
@@ -235,6 +257,9 @@ export type Database = {
           created_by: string | null;
         };
         Insert: {
+          budget_usd?: number | null;
+          scene_plan_approved_at?: string | null;
+          scene_plan_approved_by?: string | null;
           id?: string;
           project_id: string;
           number: number;
@@ -249,6 +274,9 @@ export type Database = {
           created_by?: string | null;
         };
         Update: {
+          budget_usd?: number | null;
+          scene_plan_approved_at?: string | null;
+          scene_plan_approved_by?: string | null;
           id?: string;
           project_id?: string;
           number?: number;
@@ -326,6 +354,7 @@ export type Database = {
           action: string | null;
           dialogue: string | null;
           status: SceneStatus;
+          approved_task_id: string | null;
           created_at: string;
           updated_at: string;
           created_by: string | null;
@@ -339,6 +368,7 @@ export type Database = {
           action?: string | null;
           dialogue?: string | null;
           status?: SceneStatus;
+          approved_task_id?: string | null;
           created_at?: string;
           updated_at?: string;
           created_by?: string | null;
@@ -352,6 +382,7 @@ export type Database = {
           action?: string | null;
           dialogue?: string | null;
           status?: SceneStatus;
+          approved_task_id?: string | null;
           created_at?: string;
           updated_at?: string;
           created_by?: string | null;
@@ -633,6 +664,19 @@ export type Database = {
       };
       generation_tasks: {
         Row: {
+          error_code: string | null;
+          retryable: boolean;
+          max_attempts: number;
+          next_attempt_at: string;
+          heartbeat_at: string | null;
+          timeout_sec: number;
+          lease_id: string | null;
+          queue_message_id: number | null;
+          project_id: string | null;
+          episode_id: string | null;
+          estimated_cost_amount: number | null;
+          actual_cost_amount: number | null;
+          cost_source: "PROVIDER" | "CALCULATED" | "ESTIMATE";
           id: string;
           workspace_id: string;
           scene_id: string | null;
@@ -660,6 +704,19 @@ export type Database = {
           created_by: string | null;
         };
         Insert: {
+          error_code?: string | null;
+          retryable?: boolean;
+          max_attempts?: number;
+          next_attempt_at?: string;
+          heartbeat_at?: string | null;
+          timeout_sec?: number;
+          lease_id?: string | null;
+          queue_message_id?: number | null;
+          project_id?: string | null;
+          episode_id?: string | null;
+          estimated_cost_amount?: number | null;
+          actual_cost_amount?: number | null;
+          cost_source?: "PROVIDER" | "CALCULATED" | "ESTIMATE";
           id?: string;
           workspace_id: string;
           scene_id?: string | null;
@@ -687,6 +744,19 @@ export type Database = {
           created_by?: string | null;
         };
         Update: {
+          error_code?: string | null;
+          retryable?: boolean;
+          max_attempts?: number;
+          next_attempt_at?: string;
+          heartbeat_at?: string | null;
+          timeout_sec?: number;
+          lease_id?: string | null;
+          queue_message_id?: number | null;
+          project_id?: string | null;
+          episode_id?: string | null;
+          estimated_cost_amount?: number | null;
+          actual_cost_amount?: number | null;
+          cost_source?: "PROVIDER" | "CALCULATED" | "ESTIMATE";
           id?: string;
           workspace_id?: string;
           scene_id?: string | null;
@@ -762,6 +832,8 @@ export type Database = {
           decision: ReviewDecision;
           severity: ReviewSeverity;
           is_resolved: boolean;
+          resolved_by: string | null;
+          resolved_at: string | null;
           comments: string | null;
           scope: "SCENE_PLAN" | null;
           created_at: string;
@@ -778,6 +850,8 @@ export type Database = {
           decision: ReviewDecision;
           severity?: ReviewSeverity;
           is_resolved?: boolean;
+          resolved_by?: string | null;
+          resolved_at?: string | null;
           comments?: string | null;
           scope?: "SCENE_PLAN" | null;
           created_at?: string;
@@ -794,6 +868,8 @@ export type Database = {
           decision?: ReviewDecision;
           severity?: ReviewSeverity;
           is_resolved?: boolean;
+          resolved_by?: string | null;
+          resolved_at?: string | null;
           comments?: string | null;
           scope?: "SCENE_PLAN" | null;
           created_at?: string;
@@ -1020,7 +1096,7 @@ export type Database = {
       audit_logs: {
         Row: {
           id: string;
-          workspace_id: string;
+          workspace_id: string | null;
           user_id: string | null;
           action: string;
           entity_type: string;
@@ -1044,7 +1120,7 @@ export type Database = {
         };
         Update: {
           id?: string;
-          workspace_id?: string;
+          workspace_id?: string | null;
           user_id?: string | null;
           action?: string;
           entity_type?: string;
@@ -1067,6 +1143,34 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      set_review_email_preference: { Args: { p_enabled: boolean }; Returns: undefined };
+      claim_review_mail: { Args: Record<PropertyKey, never>; Returns: { notification_id: string; lease: string; email: string; scene_id: string; project_id: string }[] };
+      finish_review_mail: { Args: { p_id: string; p_lease: string; p_retry: boolean }; Returns: undefined };
+      configure_generation_budget: { Args: { p_project: string; p_episode: string; p_project_budget: number | null; p_episode_budget: number | null; p_allow_override: boolean }; Returns: undefined };
+      approve_scene_plan: { Args: { p_episode_id: string }; Returns: undefined };
+      validate_generation_preflight: { Args: { p_scene_id: string; p_task_type: GenerationTaskType; p_estimate?: number }; Returns: Json };
+      enqueue_generation: {
+        Args: { p_actor: string; p_scene: string; p_type: GenerationTaskType; p_provider: string; p_model: string; p_prompt: string; p_parameters: Json; p_estimate: number; p_key: string; p_override?: boolean; p_parent?: string };
+        Returns: string;
+      };
+      claim_generation_batch: { Args: { p_limit: number }; Returns: Database["public"]["Tables"]["generation_tasks"]["Row"][] };
+      finish_generation: { Args: { p_id: string; p_lease: string; p_outcome: Json }; Returns: boolean };
+      reap_generation_tasks: { Args: Record<PropertyKey, never>; Returns: number };
+      generation_health: { Args: Record<PropertyKey, never>; Returns: Json };
+      submit_scene_review: {
+        Args: { p_scene_id: string; p_task_id: string | null; p_decision: ReviewDecision; p_severity: ReviewSeverity; p_comments: string };
+        Returns: string;
+      };
+      approve_review_target: {
+        Args: { p_target_type: ReviewTargetType; p_target_id: string; p_comments: string | null };
+        Returns: string | null;
+      };
+      log_password_sign_in_failure: { Args: Record<PropertyKey, never>; Returns: undefined };
+      cancel_generation_task: { Args: { p_task_id: string }; Returns: undefined };
+      log_event: {
+        Args: { p_workspace_id: string; p_action: string; p_entity_type: string; p_entity_id: string; p_metadata: Json };
+        Returns: undefined;
+      };
       is_active_workspace_member: {
         Args: { p_workspace_id: string };
         Returns: boolean;

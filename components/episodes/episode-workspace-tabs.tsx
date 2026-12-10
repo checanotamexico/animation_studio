@@ -58,7 +58,7 @@ export function EpisodeWorkspaceTabs({
           onClick={() => setActiveTab("script")}
           className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${
             activeTab === "script"
-              ? "bg-primary/15 text-indigo-200 ring-1 ring-primary/35"
+              ? "bg-primary/15 text-[#132238] ring-1 ring-primary/35"
               : "text-muted-foreground hover:bg-accent hover:text-foreground"
           }`}
         >
@@ -78,7 +78,7 @@ export function EpisodeWorkspaceTabs({
           onClick={() => setActiveTab("scenes")}
           className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${
             activeTab === "scenes"
-              ? "bg-primary/15 text-indigo-200 ring-1 ring-primary/35"
+              ? "bg-primary/15 text-[#132238] ring-1 ring-primary/35"
               : "text-muted-foreground hover:bg-accent hover:text-foreground"
           }`}
         >

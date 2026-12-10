@@ -92,9 +92,13 @@ function decisionBadgeVariant(decision: ReviewDecision) {
 export function SceneReviewStationClient({
   data,
   canDecide,
+  canReview,
+  canRecommend,
 }: {
   data: SceneReviewStationData;
   canDecide: boolean;
+  canReview: boolean;
+  canRecommend: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -110,7 +114,7 @@ export function SceneReviewStationClient({
     defaultSelectedOutput,
   );
   const [mode, setMode] = useState<
-    "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED"
+    "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "QA_RECOMMENDED"
   >(canDecide ? "APPROVED" : "COMMENTED");
   const [severity, setSeverity] = useState<ReviewSeverity>("MINOR");
   const [comments, setComments] = useState<string>("");
@@ -125,7 +129,7 @@ export function SceneReviewStationClient({
     null;
 
   function handleModeChange(
-    nextMode: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED",
+    nextMode: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "QA_RECOMMENDED",
   ) {
     setMode(nextMode);
     setFeedback(null);
@@ -145,7 +149,7 @@ export function SceneReviewStationClient({
         sceneId: data.scene.id,
         generationTaskId: selectedOutput?.task.id ?? null,
         decision: mode,
-        severity: mode === "APPROVED" ? "INFO" : severity,
+        severity: mode === "APPROVED" || mode === "QA_RECOMMENDED" || !canReview ? "INFO" : severity,
         comments,
       });
 
@@ -158,7 +162,9 @@ export function SceneReviewStationClient({
             ? `Escena #${data.scene.order_index} APROBADA${selectedOutput ? ` con salida #${selectedOutput.task.attempt_number}` : ""}.`
             : mode === "CHANGES_REQUESTED"
               ? `Cambios solicitados (${severity}). La escena pasó a CHANGES_REQUESTED.`
-              : `Observación QA (${severity}) registrada en el historial.`;
+              : mode === "QA_RECOMMENDED"
+                ? "Recomendación de QA registrada."
+                : "Comentario registrado en el historial.";
         setFeedback({ type: "success", message: msg });
         router.refresh();
       }
@@ -249,7 +255,7 @@ export function SceneReviewStationClient({
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <Sparkles className="h-4 w-4 text-indigo-400" />
+                <Sparkles className="h-4 w-4 text-[#FF6B2B]" />
                 Visor de Salidas Generadas (AC-06)
               </CardTitle>
               <CardDescription>
@@ -332,7 +338,7 @@ export function SceneReviewStationClient({
                           <span className="font-mono text-xs text-muted-foreground">
                             ID: {selectedOutput.task.id.slice(0, 8)}…
                           </span>
-                          <span className="inline-flex items-center gap-1 font-mono text-xs text-amber-300">
+                          <span className="inline-flex items-center gap-1 font-mono text-xs text-[#B84312]">
                             <Coins className="h-3.5 w-3.5" />$
                             {Number(
                               selectedOutput.task.cost_amount ?? 0,
@@ -360,7 +366,7 @@ export function SceneReviewStationClient({
                         selectedOutput.contentType ??
                           selectedOutput.task.result_uri,
                       ) ? (
-                        <div className="flex justify-center overflow-hidden rounded-lg border border-border bg-black/50 p-2">
+                        <div className="flex justify-center overflow-hidden rounded-lg border border-border bg-[#132238] p-2">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={selectedOutput.signedResultUrl}
@@ -374,7 +380,7 @@ export function SceneReviewStationClient({
                             selectedOutput.task.result_uri,
                         ) ? (
                         <div className="flex items-center gap-3 rounded-lg border border-border bg-card p-3">
-                          <FileAudio className="h-6 w-6 text-sky-400 shrink-0" />
+                          <FileAudio className="h-6 w-6 text-[#2D4A73] shrink-0" />
                           <audio
                             controls
                             src={selectedOutput.signedResultUrl}
@@ -430,7 +436,7 @@ export function SceneReviewStationClient({
               </div>
 
               <div className="space-y-2">
-                <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-indigo-300">
+                <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-[#C84B14]">
                   <Link2 className="h-3.5 w-3.5" />
                   Activos Fijados ({data.linkedAssets.length})
                 </p>
@@ -493,23 +499,14 @@ export function SceneReviewStationClient({
             </CardHeader>
 
             <CardContent className="space-y-4">
-              {!canDecide && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-                  Tu rol permite agregar comentarios QA. Solo{" "}
-                  <code className="font-mono">CREATIVE_DIRECTOR</code>,{" "}
-                  <code className="font-mono">PRODUCER_ADMIN</code> o{" "}
-                  <code className="font-mono">QA_REVIEWER</code> pueden aprobar
-                  o solicitar cambios.
-                </div>
-              )}
 
               {feedback && (
                 <div
                   role="alert"
                   className={`rounded-lg border p-3 text-xs ${
                     feedback.type === "error"
-                      ? "border-red-500/40 bg-red-500/10 text-red-200"
-                      : "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+                      ? "border-red-600/35 bg-red-50 text-red-800"
+                      : "border-[#1E9E6A]/40 bg-[#1E9E6A]/10 text-[#126B47]"
                   }`}
                 >
                   {feedback.message}
@@ -517,14 +514,14 @@ export function SceneReviewStationClient({
               )}
 
               {/* Mode Selector */}
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
                   onClick={() => handleModeChange("APPROVED")}
                   disabled={!canDecide || isPending}
                   className={`flex flex-col items-center gap-1 rounded-lg border p-2.5 text-xs font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                     mode === "APPROVED"
-                      ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-200"
+                      ? "border-[#1E9E6A]/60 bg-[#1E9E6A]/14 text-[#126B47]"
                       : "border-border text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -537,7 +534,7 @@ export function SceneReviewStationClient({
                   disabled={!canDecide || isPending}
                   className={`flex flex-col items-center gap-1 rounded-lg border p-2.5 text-xs font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                     mode === "CHANGES_REQUESTED"
-                      ? "border-red-500/60 bg-red-500/15 text-red-200"
+                      ? "border-red-600/50 bg-red-50 text-red-800"
                       : "border-border text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -550,18 +547,24 @@ export function SceneReviewStationClient({
                   disabled={isPending}
                   className={`flex flex-col items-center gap-1 rounded-lg border p-2.5 text-xs font-medium transition-colors cursor-pointer ${
                     mode === "COMMENTED"
-                      ? "border-primary/60 bg-primary/15 text-indigo-200"
+                      ? "border-primary/60 bg-primary/15 text-[#132238]"
                       : "border-border text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <MessageSquare className="h-4 w-4" />
                   Comentar
                 </button>
+                {canRecommend && (
+                  <Button type="button" variant="outline" aria-pressed={mode === "QA_RECOMMENDED"}
+                    disabled={isPending} onClick={() => handleModeChange("QA_RECOMMENDED")}>
+                    Recomendar aprobación
+                  </Button>
+                )}
               </div>
 
               <form onSubmit={handleSubmitDecision} className="space-y-4">
                 {mode === "APPROVED" && data.openCriticalCount > 0 && (
-                  <div className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-200">
+                  <div className="flex items-start gap-2 rounded-lg border border-red-600/35 bg-red-50 p-3 text-xs text-red-800">
                     <AlertOctagon className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>
                       Hay {data.openCriticalCount} defecto(s) CRITICAL sin
@@ -571,7 +574,7 @@ export function SceneReviewStationClient({
                   </div>
                 )}
 
-                {mode !== "APPROVED" && (
+                {canReview && mode !== "APPROVED" && mode !== "QA_RECOMMENDED" && (
                   <div className="space-y-1.5">
                     <Label>Severidad QA</Label>
                     <Select
@@ -624,7 +627,7 @@ export function SceneReviewStationClient({
                   type="submit"
                   className={
                     mode === "APPROVED"
-                      ? "w-full bg-emerald-600 hover:bg-emerald-500 text-white"
+                      ? "w-full bg-[#1E9E6A] hover:bg-[#178257] text-white"
                       : mode === "CHANGES_REQUESTED"
                         ? "w-full bg-red-600 hover:bg-red-500 text-white"
                         : "w-full"
@@ -645,6 +648,8 @@ export function SceneReviewStationClient({
                     "Confirmar Aprobación de Escena"
                   ) : mode === "CHANGES_REQUESTED" ? (
                     "Solicitar Cambios (CHANGES_REQUESTED)"
+                  ) : mode === "QA_RECOMMENDED" ? (
+                    "Registrar recomendación de QA"
                   ) : (
                     "Registrar Comentario / Defecto QA"
                   )}
@@ -657,7 +662,7 @@ export function SceneReviewStationClient({
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
-                <History className="h-4 w-4 text-indigo-400" />
+                <History className="h-4 w-4 text-[#FF6B2B]" />
                 Historial de Revisiones ({data.reviews.length})
               </CardTitle>
               <CardDescription className="text-xs">
@@ -679,7 +684,7 @@ export function SceneReviewStationClient({
                         key={rev.id}
                         className={`rounded-lg border p-3 text-xs space-y-2 ${
                           rev.severity === "CRITICAL" && !rev.is_resolved
-                            ? "border-red-500/45 bg-red-500/10"
+                            ? "border-red-600/40 bg-red-50"
                             : "border-border bg-background/50"
                         }`}
                       >
@@ -689,7 +694,7 @@ export function SceneReviewStationClient({
                               variant={decisionBadgeVariant(rev.decision)}
                               className="font-mono text-[10px]"
                             >
-                              {rev.decision}
+                              {rev.decision === "QA_RECOMMENDED" ? "Recomendada por QA" : rev.decision}
                             </Badge>
                             <Badge
                               variant={severityBadgeVariant(rev.severity)}
@@ -728,13 +733,13 @@ export function SceneReviewStationClient({
                               Revisor: {data.reviewerNames[rev.reviewer_id] ?? "Usuario"}
                             </span>
                             {rev.generation_task_id && (
-                              <span className="rounded bg-muted px-1.5 py-0.5 text-indigo-300">
+                              <span className="rounded bg-muted px-1.5 py-0.5 text-[#C84B14]">
                                 Salida: {rev.generation_task_id.slice(0, 8)}…
                               </span>
                             )}
                           </div>
 
-                          {needsResolution && canDecide && (
+                          {needsResolution && canReview && (
                             <Button
                               type="button"
                               size="sm"

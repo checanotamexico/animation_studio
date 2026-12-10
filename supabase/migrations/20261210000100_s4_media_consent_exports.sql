@@ -161,6 +161,13 @@ DECLARE
   v_open_critical_defects INTEGER := 0;
   v_consent_issues INTEGER := 0;
 BEGIN
+  -- S1 (WP-1.3): solo miembros activos consultan las puertas. Las llamadas sin
+  -- sesión (triggers del backend de confianza, seed) no pasan por aquí desde la API.
+  IF auth.uid() IS NOT NULL
+     AND NOT COALESCE(public.is_active_workspace_member(public.episode_workspace_id(p_episode_id)), FALSE) THEN
+    RAISE EXCEPTION 'Se requiere membresía activa.' USING ERRCODE = '42501';
+  END IF;
+
   SELECT
     COUNT(*)::INTEGER,
     COUNT(*) FILTER (WHERE s.status = 'APPROVED')::INTEGER
@@ -355,6 +362,14 @@ $$;
 COMMENT ON COLUMN public.exports.source IS 'IN_APP: ensamblado por el estudio con FFmpeg. EXTERNAL: master terminado fuera (p. ej. Clipchamp) y validado al subirlo.';
 COMMENT ON COLUMN public.exports.validation IS 'Resultado de la validación automática (ffprobe + checklist). La aprobación exige passed = true.';
 
+-- S1 dejó una máquina de estados más corta (guard_export_status) y una RPC que
+-- saltaba directo a VALIDATING sin validar (stage_episode_export). S4 las
+-- reemplaza por validate_export_insert + enforce_export_update, que agregan
+-- FAILED y exigen validación técnica, master y checksum para aprobar.
+DROP TRIGGER IF EXISTS guard_export_status ON public.exports;
+DROP FUNCTION IF EXISTS public.guard_export_status();
+DROP FUNCTION IF EXISTS public.stage_episode_export(UUID, UUID, INTEGER, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, INTEGER, JSONB);
+
 -- Inserción: una exportación nunca nace aprobada; pasa por VALIDATING.
 CREATE OR REPLACE FUNCTION public.validate_export_insert()
 RETURNS TRIGGER
@@ -445,7 +460,7 @@ AS $$
 BEGIN
   IF OLD.status = 'APPROVED' THEN
     RAISE EXCEPTION 'La exportación v% ya está aprobada y es inmutable; genera una versión nueva.', OLD.version_number
-      USING ERRCODE = '22023';
+      USING ERRCODE = '42501';
   END IF;
 
   IF NEW.workspace_id IS DISTINCT FROM OLD.workspace_id
@@ -454,7 +469,7 @@ BEGIN
      OR NEW.version_number IS DISTINCT FROM OLD.version_number
      OR NEW.created_by IS DISTINCT FROM OLD.created_by THEN
     RAISE EXCEPTION 'No se puede cambiar el episodio, la versión ni el autor de una exportación.'
-      USING ERRCODE = '22023';
+      USING ERRCODE = '42501';
   END IF;
 
   IF NOT public.export_status_transition_allowed(OLD.status, NEW.status) THEN
@@ -506,7 +521,9 @@ CREATE POLICY exports_delete_admin ON public.exports
     AND public.has_workspace_role(workspace_id, ARRAY['PRODUCER_ADMIN']::public.workspace_role[])
   );
 
--- Aprobación atómica: exportación APPROVED + episodio EXPORTED + revisión + auditoría
+-- Aprobación atómica: exportación APPROVED + episodio EXPORTED + revisión + auditoría.
+-- S1 la creó con retorno UUID; aquí devuelve JSONB, así que se recrea.
+DROP FUNCTION IF EXISTS public.approve_export(UUID, TEXT);
 CREATE OR REPLACE FUNCTION public.approve_export(
   p_export_id UUID,
   p_comments TEXT DEFAULT NULL
@@ -622,6 +639,71 @@ REVOKE ALL ON FUNCTION public.approve_export(UUID, TEXT) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.record_export_download(UUID, TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.approve_export(UUID, TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.record_export_download(UUID, TEXT) TO authenticated;
+
+-- Eventos semánticos que la app registra (amplía log_event de S1).
+-- EXPORT_DOWNLOADED: solo de exportaciones aprobadas (igual que en S1).
+-- EDIT_PACKAGE_EXPORTED: paquete de edición para acabado externo (PD-04); no
+-- tiene fila propia, así que el trigger de auditoría no lo vería.
+CREATE OR REPLACE FUNCTION public.log_event(
+  p_workspace_id UUID, p_action TEXT, p_entity_type TEXT, p_entity_id UUID, p_metadata JSONB
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF auth.uid() IS NULL OR NOT COALESCE(public.is_active_workspace_member(p_workspace_id), FALSE) THEN
+    RAISE EXCEPTION 'Evento no autorizado.' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_action = 'EXPORT_DOWNLOADED' AND p_entity_type = 'export' AND EXISTS (
+    SELECT 1 FROM public.exports
+    WHERE id = p_entity_id AND workspace_id = p_workspace_id AND status = 'APPROVED'
+  ) THEN
+    NULL;
+  ELSIF p_action = 'EDIT_PACKAGE_EXPORTED' AND p_entity_type = 'episode'
+    AND public.episode_workspace_id(p_entity_id) = p_workspace_id
+    AND public.has_workspace_role(
+      p_workspace_id, ARRAY['PRODUCER_ADMIN', 'CREATIVE_DIRECTOR', 'EDITOR']::public.workspace_role[]
+    ) THEN
+    NULL;
+  ELSE
+    RAISE EXCEPTION 'Evento no autorizado.' USING ERRCODE = '42501';
+  END IF;
+
+  INSERT INTO public.audit_logs (workspace_id, user_id, action, entity_type, entity_id, metadata, created_by)
+  VALUES (p_workspace_id, auth.uid(), p_action, p_entity_type, p_entity_id,
+    COALESCE(p_metadata, '{}'::jsonb), auth.uid());
+END;
+$$;
+REVOKE ALL ON FUNCTION public.log_event(UUID, TEXT, TEXT, UUID, JSONB) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.log_event(UUID, TEXT, TEXT, UUID, JSONB) TO authenticated;
+
+-- Archivos de exportaciones en Storage (amplía la política restrictiva de S1).
+-- Antes de la aprobación solo los roles que exportan (y por tanto validan,
+-- previsualizan y aprueban) leen los archivos; después, cualquier miembro, y
+-- la descarga sigue pasando por record_export_download (auditada).
+DROP POLICY IF EXISTS studio_assets_read_published_exports ON storage.objects;
+CREATE POLICY studio_assets_read_published_exports ON storage.objects
+  AS RESTRICTIVE FOR SELECT TO authenticated
+  USING (
+    bucket_id <> 'studio-assets'
+    OR name NOT LIKE '%/exports/%'
+    OR public.has_workspace_role(
+      public.storage_object_workspace_id(name),
+      ARRAY['PRODUCER_ADMIN', 'CREATIVE_DIRECTOR', 'EDITOR']::public.workspace_role[]
+    )
+    OR EXISTS (
+      SELECT 1 FROM public.exports e
+      WHERE e.status = 'APPROVED'
+        AND e.workspace_id = public.storage_object_workspace_id(name)
+        AND (
+          name IN (e.master_uri, e.bundle_uri)
+          OR name IN (SELECT jsonb_each_text.value FROM jsonb_each_text(COALESCE(e.metadata -> 'files', '{}'::jsonb)))
+        )
+    )
+  );
 
 -- =============================================================================
 -- 5. FICHA DE PERSONAJE VERSIONADA (WP-4.2, FR-008)

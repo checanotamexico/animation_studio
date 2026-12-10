@@ -60,7 +60,8 @@ describe("ciclo de vida del episodio", () => {
     expect(isEpisodeLocked("EXPORTED")).toBe(true);
     expect(isEpisodeLocked("IN_REVIEW")).toBe(false);
     expect(canReviewScenePlan("IN_PREP")).toBe(true);
-    expect(canReviewScenePlan("IN_PRODUCTION")).toBe(false);
+    expect(canReviewScenePlan("IN_PRODUCTION")).toBe(true);
+    expect(canReviewScenePlan("IN_REVIEW")).toBe(false);
   });
 });
 

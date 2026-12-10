@@ -30,7 +30,7 @@ import {
 } from "@/lib/media/ffmpeg";
 import { buildSubtitleCues, toSrt, toWebVtt } from "@/lib/media/subtitles";
 import { validateMedia, type ValidationCheck } from "@/lib/media/validation";
-import { createWorkerSupabaseClient } from "@/lib/supabase/worker-client";
+import { createUserScopedSupabaseClient } from "@/lib/supabase/worker-client";
 import type { Database, Json, Tables } from "@/types/database";
 
 /**
@@ -143,7 +143,11 @@ export async function runExportPipeline(
   exportId: string,
   options: { accessToken?: string; actorUserId: string },
 ): Promise<void> {
-  const supabase = createWorkerSupabaseClient(options.accessToken);
+  if (!options.accessToken) {
+    console.error("[export] Falta la sesión del usuario para ejecutar el pipeline.", { exportId });
+    return;
+  }
+  const supabase = createUserScopedSupabaseClient(options.accessToken);
   const { data: row } = await supabase.from("exports").select("*").eq("id", exportId).maybeSingle();
   if (!row || row.status !== "PENDING") return;
 

@@ -314,7 +314,7 @@ export function AssetDetailClient({
               {uploadState.error && (
                 <div
                   role="alert"
-                  className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200"
+                  className="rounded-lg border border-red-600/35 bg-red-50 p-3 text-sm text-red-800"
                 >
                   {uploadState.error}
                 </div>
@@ -342,7 +342,7 @@ export function AssetDetailClient({
                 />
 
                 <div className="space-y-3 rounded-lg border border-border bg-background/50 p-3.5">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#126B47]">
                     Procedencia y Licencia (FR-013)
                   </p>
                   <div className="space-y-1.5">
@@ -413,7 +413,7 @@ export function AssetDetailClient({
                       value="true"
                       required
                       disabled={isUploading}
-                      className="mt-0.5 h-4 w-4 accent-indigo-500"
+                      className="mt-0.5 h-4 w-4 accent-[#FF6B2B]"
                     />
                     <span className="text-muted-foreground">
                       Confirmo consentimiento y derechos de uso comercial para
@@ -484,7 +484,7 @@ export function AssetDetailClient({
           {selectedAsset.status === "IN_REVIEW" && (
             <Button
               type="button"
-              className="bg-emerald-600 hover:bg-emerald-500 text-white"
+              className="bg-[#1E9E6A] hover:bg-[#178257] text-white"
               onClick={handleApprove}
               disabled={!canApprove || isPending || Boolean(selectedConsentProblem)}
               title={
@@ -511,8 +511,8 @@ export function AssetDetailClient({
           role="alert"
           className={`rounded-lg border p-3.5 text-sm ${
             feedback.type === "error"
-              ? "border-red-500/40 bg-red-500/10 text-red-200"
-              : "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+              ? "border-red-600/35 bg-red-50 text-red-800"
+              : "border-[#1E9E6A]/40 bg-[#1E9E6A]/10 text-[#126B47]"
           }`}
         >
           {feedback.message}
@@ -520,14 +520,14 @@ export function AssetDetailClient({
       )}
 
       {isLocked && (
-        <div className="flex items-start gap-3 rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-4 text-sm text-emerald-200">
+        <div className="flex items-start gap-3 rounded-lg border border-[#1E9E6A]/35 bg-[#1E9E6A]/10 p-4 text-sm text-[#126B47]">
           <Lock className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
             <p className="font-semibold">
               Versión v{selectedAsset.version_number} bloqueada tras aprobación
               (FR-011)
             </p>
-            <p className="mt-0.5 text-xs text-emerald-200/85">
+            <p className="mt-0.5 text-xs text-[#126B47]/85">
               Tanto los triggers de PostgreSQL como las Server Actions impiden
               modificar <code className="font-mono">uri</code>,{" "}
               <code className="font-mono">version_number</code> o{" "}
@@ -581,7 +581,7 @@ export function AssetDetailClient({
             {/* License & Provenance Card */}
             <div className="rounded-lg border border-border bg-background/50 p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-300">
+                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#126B47]">
                   <ShieldCheck className="h-4 w-4" />
                   Procedencia y Licencia (FR-013)
                 </p>
@@ -665,7 +665,7 @@ export function AssetDetailClient({
                     </DialogContent>
                   </Dialog>
                 ) : isLocked ? (
-                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-emerald-300">
+                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#126B47]">
                     <Lock className="h-3 w-3" />
                     Bloqueado
                   </span>
@@ -698,15 +698,15 @@ export function AssetDetailClient({
                 </div>
                 <div>
                   <span className="text-muted-foreground">Consentimiento: </span>
-                  <span className={selectedConsentProblem ? "text-red-300" : "text-emerald-300"}>
+                  <span className={selectedConsentProblem ? "text-red-700" : "text-[#126B47]"}>
                     {selectedConsentProblem
                       ? `Pendiente: ${selectedConsentProblem}`
                       : "Confirmado ✓"}
                   </span>
                 </div>
                 {selectedLicense.represents_real_person && (
-                  <div className="sm:col-span-2 rounded border border-amber-500/30 bg-amber-500/5 p-2">
-                    <span className="text-amber-200">Voz o imagen de persona real · </span>
+                  <div className="sm:col-span-2 rounded border border-amber-600/40 bg-amber-50 p-2">
+                    <span className="text-amber-800">Voz o imagen de persona real · </span>
                     <span className="text-foreground">
                       Alcance: {selectedLicense.consent_scope || "—"} · Vigencia:{" "}
                       {selectedLicense.consent_valid_until || "sin vencimiento"} · Documento:{" "}
@@ -727,7 +727,7 @@ export function AssetDetailClient({
 
             {/* Scenes using this exact version */}
             <div className="rounded-lg border border-border bg-background/50 p-4 space-y-2.5">
-              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-indigo-300">
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#C84B14]">
                 <Link2 className="h-4 w-4" />
                 Escenas que fijan exactamente v{selectedAsset.version_number} (
                 {selectedView.linkedScenes.length})
@@ -764,7 +764,7 @@ export function AssetDetailClient({
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <History className="h-4 w-4 text-indigo-400" />
+              <History className="h-4 w-4 text-[#FF6B2B]" />
               Historial de Versiones ({versions.length})
             </CardTitle>
             <CardDescription>
@@ -790,7 +790,7 @@ export function AssetDetailClient({
                     <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold">
                       v{v.asset.version_number}
                       {v.asset.status === "APPROVED" && (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[#1E9E6A]" />
                       )}
                     </span>
                     <Badge
