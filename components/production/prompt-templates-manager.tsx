@@ -207,7 +207,7 @@ export function PromptTemplatesManager({
                     }
                     disabled={isPending}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Tipo de tarea">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -236,7 +236,7 @@ export function PromptTemplatesManager({
                     onValueChange={setScopeProjectId}
                     disabled={isPending}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Alcance">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -259,7 +259,7 @@ export function PromptTemplatesManager({
                     onValueChange={handleProviderChange}
                     disabled={isPending}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Proveedor por defecto">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -279,7 +279,7 @@ export function PromptTemplatesManager({
                     onValueChange={setDefaultModel}
                     disabled={isPending}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Modelo por defecto">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

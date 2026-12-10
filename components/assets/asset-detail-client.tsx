@@ -352,7 +352,7 @@ export function AssetDetailClient({
                       onValueChange={(v) => setNewVerOrigin(v as LicenseOrigin)}
                       disabled={isUploading}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger aria-label="Origen">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -607,7 +607,7 @@ export function AssetDetailClient({
                             value={editOrigin}
                             onValueChange={setEditOrigin}
                           >
-                            <SelectTrigger>
+                            <SelectTrigger aria-label="Origen">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>

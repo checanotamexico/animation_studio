@@ -723,7 +723,7 @@ export function ExportCenterClient({
                     }
                     disabled={!selectedEpisode.isExportable || isPending}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Destino de distribución">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

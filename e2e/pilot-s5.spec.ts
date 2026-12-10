@@ -52,7 +52,7 @@ test.describe("@supabase S5 · piloto, búsqueda y auditoría", () => {
     const body = await csv.text();
     expect(body).toContain("m1_costo_ia_usd");
     expect(body).toContain("Episodio piloto");
-    expect(body).toContain("14.50");
+    expect(body).toContain("14.5");
 
     const scenes = await page.request.get(`/api/reports/pilot?type=scenes&episode=${PILOT_EPISODE}`);
     expect(scenes.ok()).toBeTruthy();

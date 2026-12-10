@@ -737,7 +737,7 @@ function SceneCard({
                   onValueChange={setSelectedAssetId}
                   disabled={isPending || linkableAssets.length === 0}
                 >
-                  <SelectTrigger className="h-8 w-72 text-xs">
+                  <SelectTrigger aria-label="Activo para vincular a la escena" className="h-8 w-72 text-xs">
                     <SelectValue
                       placeholder={
                         linkableAssets.length === 0
