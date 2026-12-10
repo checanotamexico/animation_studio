@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { evaluateMetric, evaluatePilot, toCsv } from "@/lib/analytics/pilot";
+import { pilotEpisodeCsvRow } from "@/lib/analytics/pilot-data";
 import type { PilotEpisodeMetricsRow } from "@/types/database";
 
 function episode(overrides: Partial<PilotEpisodeMetricsRow> = {}, n = 1): PilotEpisodeMetricsRow {
@@ -101,6 +102,12 @@ describe("Decisión del piloto", () => {
 });
 
 describe("CSV", () => {
+  it("exporta M2 y M9 con dos decimales", () => {
+    const row = pilotEpisodeCsvRow(episode({ person_hours: 14.5, panel_score: 4.2 }));
+    expect(row[7]).toBe("14.50");
+    expect(row[14]).toBe("4.20");
+  });
+
   it("escapa comillas y neutraliza fórmulas", () => {
     const csv = toCsv(["a", "b"], [["=HYPERLINK(1)", 'di "hola", ya'], [-3, null]]);
     expect(csv).toBe(`a,b\r\n'=HYPERLINK(1),"di ""hola"", ya"\r\n-3,\r\n`);
