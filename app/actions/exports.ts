@@ -1,7 +1,6 @@
 "use server";
 
 import crypto from "node:crypto";
-import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { logAuditEvent } from "@/lib/audit";
@@ -15,7 +14,7 @@ import { sanitizeFilename, STUDIO_ASSETS_BUCKET } from "@/lib/domain/metadata";
 import { resolveMediaForAssetType } from "@/lib/domain/media";
 import type { ChecklistReport } from "@/lib/export/checklist";
 import { buildEpisodeExportPlan } from "@/lib/export/plan";
-import { runExportPipeline } from "@/lib/export/pipeline";
+import { createWorkerSupabaseClient } from "@/lib/supabase/worker-client";
 import { MASTER_16_9, SUBTITLE_LANGUAGE } from "@/lib/export/presets";
 import { buildSubtitleCues, toSrt, toWebVtt } from "@/lib/media/subtitles";
 import { createUploadTicket, verifyUploadedObject } from "@/lib/storage/uploads";
@@ -51,6 +50,7 @@ const createExportSchema = z.object({
   projectId: z.string().uuid("Proyecto inválido."),
   episodeId: z.string().uuid("Episodio inválido."),
   destination: destinationSchema,
+  requestKey: z.string().uuid().optional(),
   ...confirmationsSchema,
 });
 
@@ -61,6 +61,7 @@ const externalMasterSchema = z.object({
   masterPath: z.string().min(1, "Sube el master terminado."),
   srtPath: z.string().optional().default(""),
   vttPath: z.string().optional().default(""),
+  requestKey: z.string().uuid().optional(),
   ...confirmationsSchema,
 });
 
@@ -104,39 +105,18 @@ async function loadExportableEpisode(
   return { episode };
 }
 
-async function nextExportVersion(
+async function findExportReceipt(
   supabase: Awaited<ReturnType<typeof requireProjectAccess>>["supabase"],
-  episodeId: string,
-): Promise<number> {
-  const { data } = await supabase
-    .from("exports")
-    .select("version_number")
-    .eq("episode_id", episodeId)
-    .order("version_number", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  return (data?.version_number ?? 0) + 1;
+  input: { projectId: string; episodeId: string; requestKey?: string },
+  userId: string,
+): Promise<ExportActionResult | null> {
+  if (!input.requestKey) return null;
+  const { data } = await supabase.from("exports").select("id, version_number")
+    .eq("project_id", input.projectId).eq("episode_id", input.episodeId)
+    .eq("created_by", userId).eq("request_key", input.requestKey).maybeSingle();
+  return data ? { success: true, exportId: data.id, versionNumber: data.version_number } : null;
 }
 
-async function scheduleExportPipeline(
-  supabase: Awaited<ReturnType<typeof requireProjectAccess>>["supabase"],
-  exportId: string,
-  actorUserId: string,
-) {
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  const accessToken = session?.access_token;
-  after(async () => {
-    await runExportPipeline(exportId, { accessToken, actorUserId });
-  });
-}
-
-/**
- * Ensambla en el estudio el master de un episodio APPROVED (PD-04): corre la
- * lista de verificación, guarda el paquete de producción, crea la exportación
- * en PENDING y lanza el render con FFmpeg en segundo plano.
- */
 export async function createEpisodeExportAction(input: {
   projectId: string;
   episodeId: string;
@@ -144,6 +124,7 @@ export async function createEpisodeExportAction(input: {
   rightsConfirmed: boolean;
   noCloningConfirmed: boolean;
   notes?: string;
+  requestKey?: string;
 }): Promise<ExportActionResult> {
   const parsed = createExportSchema.safeParse(input);
   if (!parsed.success) {
@@ -155,11 +136,12 @@ export async function createEpisodeExportAction(input: {
       parsed.data.projectId,
       EXPORT_ROLES,
     );
+    const receipt = await findExportReceipt(supabase, parsed.data, user.id);
+    if (receipt) return receipt;
     const { episode, error } = await loadExportableEpisode(supabase, project.id, parsed.data.episodeId);
     if (!episode) return { error };
 
-    const version = await nextExportVersion(supabase, episode.id);
-    const plan = await buildEpisodeExportPlan(supabase, { workspaceId, project, episode, exportVersion: version });
+    const plan = await buildEpisodeExportPlan(supabase, { workspaceId, project, episode, exportVersion: 0 });
     if (!plan.checklist.passed) {
       return {
         error: `La lista de verificación no pasó: ${describeFailedChecks(plan.checklist)}`,
@@ -167,12 +149,12 @@ export async function createEpisodeExportAction(input: {
       };
     }
 
-    return await insertExport(supabase, {
+    return await insertExport({
       workspaceId,
       userId: user.id,
       project,
       episode,
-      version,
+      requestKey: parsed.data.requestKey,
       source: "IN_APP",
       destination: parsed.data.destination,
       notes: parsed.data.notes,
@@ -186,13 +168,12 @@ export async function createEpisodeExportAction(input: {
 }
 
 async function insertExport(
-  supabase: Awaited<ReturnType<typeof requireProjectAccess>>["supabase"],
   input: {
     workspaceId: string;
     userId: string;
     project: Tables<"projects">;
     episode: Tables<"episodes">;
-    version: number;
+    requestKey?: string;
     source: "IN_APP" | "EXTERNAL";
     destination: string;
     notes: string;
@@ -200,12 +181,11 @@ async function insertExport(
     external: { master_uri: string; srt_uri: string | null; vtt_uri: string | null } | null;
   },
 ): Promise<ExportActionResult> {
-  const { workspaceId, project, episode, version, plan } = input;
+  const { workspaceId, project, episode, plan } = input;
   const nowIso = new Date().toISOString();
   const bundle = {
     ...plan.bundle,
     export: {
-      version,
       source: input.source,
       destination: input.destination,
       preset: MASTER_16_9.id,
@@ -220,31 +200,18 @@ async function insertExport(
     },
   };
 
-  const bundlePath = `${workspaceId}/exports/${episode.id}/v${version}/paquete-produccion.json`;
-  const { error: uploadError } = await supabase.storage
-    .from(STUDIO_ASSETS_BUCKET)
-    .upload(bundlePath, Buffer.from(JSON.stringify(bundle, null, 2), "utf8"), {
-      contentType: "application/json",
-      upsert: true,
-    });
-  if (uploadError) {
-    return { error: `No se pudo guardar el paquete de producción: ${uploadError.message}` };
-  }
-
-  const { data: row, error: insertError } = await supabase
-    .from("exports")
-    .insert({
+  const worker = createWorkerSupabaseClient(AbortSignal.timeout(10_000));
+  const { data, error } = await worker.rpc("enqueue_export", {
+    p_key: input.requestKey ?? crypto.randomUUID(),
+    p_data: {
       workspace_id: workspaceId,
       project_id: project.id,
       episode_id: episode.id,
-      version_number: version,
       preset: MASTER_16_9.id,
       format: MASTER_16_9.format,
       resolution: MASTER_16_9.resolution,
       destination: input.destination,
-      status: "PENDING",
       source: input.source,
-      bundle_uri: bundlePath,
       duration_sec: Math.round(plan.totalDurationSec),
       metadata: {
         plan: {
@@ -252,45 +219,19 @@ async function insertExport(
           target_duration_sec: plan.targetDurationSec,
           checklist: plan.checklist,
         },
+        bundle,
         external: input.external,
         compliance: bundle.compliance,
         notes: input.notes || null,
       } as unknown as Json,
       created_by: input.userId,
-    })
-    .select("id, version_number")
-    .single();
-
-  if (insertError || !row) {
-    await supabase.storage.from(STUDIO_ASSETS_BUCKET).remove([bundlePath]);
-    const conflict = insertError?.code === "23505";
-    return {
-      error: conflict
-        ? "Otra persona creó una exportación de este episodio al mismo tiempo. Vuelve a intentarlo."
-        : insertError?.message ?? "No se pudo registrar la exportación.",
-    };
-  }
-
-  await logAuditEvent(supabase, {
-    workspaceId,
-    userId: input.userId,
-    action: "EXPORT_CREATED",
-    entityType: "export",
-    entityId: row.id,
-    metadata: {
-      project_id: project.id,
-      episode_id: episode.id,
-      episode_number: episode.number,
-      version_number: version,
-      source: input.source,
-      destination: input.destination,
-      status: "PENDING",
     },
   });
+  const row = data?.[0];
+  if (error || !row) return { error: "No se pudo registrar la exportación. Vuelve a intentarlo." };
 
-  await scheduleExportPipeline(supabase, row.id, input.userId);
   revalidateExportPaths(project.id, episode.id);
-  return { success: true, exportId: row.id, versionNumber: version, checklist: plan.checklist };
+  return { success: true, exportId: row.id, versionNumber: row.version_number, checklist: plan.checklist };
 }
 
 /**
@@ -344,6 +285,7 @@ export async function registerExternalMasterAction(input: {
   rightsConfirmed: boolean;
   noCloningConfirmed: boolean;
   notes?: string;
+  requestKey?: string;
 }): Promise<ExportActionResult> {
   const parsed = externalMasterSchema.safeParse(input);
   if (!parsed.success) {
@@ -355,6 +297,8 @@ export async function registerExternalMasterAction(input: {
       parsed.data.projectId,
       EXPORT_ROLES,
     );
+    const receipt = await findExportReceipt(supabase, parsed.data, user.id);
+    if (receipt) return receipt;
     const { episode, error } = await loadExportableEpisode(supabase, project.id, parsed.data.episodeId);
     if (!episode) return { error };
 
@@ -375,8 +319,7 @@ export async function registerExternalMasterAction(input: {
       if (check.error) return { error: check.error };
     }
 
-    const version = await nextExportVersion(supabase, episode.id);
-    const plan = await buildEpisodeExportPlan(supabase, { workspaceId, project, episode, exportVersion: version });
+    const plan = await buildEpisodeExportPlan(supabase, { workspaceId, project, episode, exportVersion: 0 });
     // El master externo ya trae imagen y voz: no aplican los puntos de ensamble.
     const checks = plan.checklist.checks.filter((c) => c.id !== "official_outputs" && c.id !== "dialogue_audio");
     const checklist = { passed: checks.every((c) => c.passed), checks };
@@ -384,12 +327,12 @@ export async function registerExternalMasterAction(input: {
       return { error: `La lista de verificación no pasó: ${describeFailedChecks(checklist)}`, checklist };
     }
 
-    return await insertExport(supabase, {
+    return await insertExport({
       workspaceId,
       userId: user.id,
       project,
       episode,
-      version,
+      requestKey: parsed.data.requestKey,
       source: "EXTERNAL",
       destination: parsed.data.destination,
       notes: parsed.data.notes,

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn } from "node:child_process";
 import {
   parseFfprobeJson,
@@ -9,13 +10,16 @@ import { STANDARD_AUDIO, type ExportPresetDefinition } from "@/lib/export/preset
 
 /**
  * Envoltorio de FFmpeg/ffprobe (WP-4.3). Usa los binarios del sistema o los
- * indicados en FFMPEG_PATH / FFPROBE_PATH (p. ej. ffmpeg-static en Vercel).
+ * indicados en FFMPEG_PATH / FFPROBE_PATH.
  */
+
+export const mediaAbortSignal = new AsyncLocalStorage<AbortSignal>();
 
 export class MediaToolError extends Error {
   constructor(
     message: string,
     readonly stderr: string,
+    readonly retryable = false,
   ) {
     super(message);
     this.name = "MediaToolError";
@@ -36,14 +40,23 @@ interface RunResult {
 }
 
 function run(bin: string, args: string[], timeoutMs: number): Promise<RunResult> {
+  const signal = mediaAbortSignal.getStore();
+  signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
+    let timedOut = false;
+    const stop = () => child.kill("SIGKILL");
+    signal?.addEventListener("abort", stop, { once: true });
     const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      reject(new MediaToolError(`${bin} excedió ${Math.round(timeoutMs / 1000)} s`, stderr.slice(-4000)));
+      timedOut = true;
+      stop();
     }, timeoutMs);
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", stop);
+    };
     child.stdout.on("data", (d: Buffer) => {
       stdout += d.toString();
     });
@@ -52,7 +65,7 @@ function run(bin: string, args: string[], timeoutMs: number): Promise<RunResult>
       if (stderr.length > 200_000) stderr = stderr.slice(-100_000);
     });
     child.on("error", (err) => {
-      clearTimeout(timer);
+      cleanup();
       reject(
         new MediaToolError(
           `No se pudo ejecutar ${bin} (${err.message}). Instala FFmpeg o define FFMPEG_PATH/FFPROBE_PATH.`,
@@ -61,8 +74,10 @@ function run(bin: string, args: string[], timeoutMs: number): Promise<RunResult>
       );
     });
     child.on("close", (code) => {
-      clearTimeout(timer);
-      if (code === 0) resolve({ stdout, stderr });
+      cleanup();
+      if (signal?.aborted) reject(signal.reason);
+      else if (timedOut) reject(new MediaToolError("FFmpeg superó el tiempo máximo de la etapa.", stderr.slice(-4000), true));
+      else if (code === 0) resolve({ stdout, stderr });
       else reject(new MediaToolError(`${bin} terminó con código ${code}`, stderr.slice(-4000)));
     });
   });
@@ -89,7 +104,9 @@ export async function measureLoudness(file: string): Promise<LoudnessMeasure | n
       180_000,
     );
     return parseLoudnormOutput(stderr);
-  } catch {
+  } catch (error) {
+    mediaAbortSignal.getStore()?.throwIfAborted();
+    if (error instanceof MediaToolError && error.retryable) throw error;
     return null;
   }
 }

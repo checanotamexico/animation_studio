@@ -34,7 +34,9 @@ export async function GET(
   });
   if (error || !path) {
     const status = error?.code === "42501" ? 404 : 409;
-    return NextResponse.json({ error: error?.message ?? "No disponible." }, { status });
+    const message = status === 404 ? "Exportación no encontrada."
+      : error?.code === "22023" ? error.message : "Archivo no disponible.";
+    return NextResponse.json({ error: message }, { status });
   }
 
   const filename = path.split("/").pop() ?? `${file}`;
