@@ -144,7 +144,7 @@ export function UploadAssetDialog({
                 }}
                 disabled={isPending}
               >
-                <SelectTrigger>
+                <SelectTrigger aria-label="Tipo de activo">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -166,7 +166,7 @@ export function UploadAssetDialog({
                 onValueChange={setCharacterId}
                 disabled={isPending}
               >
-                <SelectTrigger>
+                <SelectTrigger aria-label="Asociar a ficha de personaje (opcional)">
                   <SelectValue placeholder="Sin personaje asociado" />
                 </SelectTrigger>
                 <SelectContent>
@@ -212,7 +212,7 @@ export function UploadAssetDialog({
                   onValueChange={(v) => setOrigin(v as LicenseOrigin)}
                   disabled={isPending}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Origen del activo">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
