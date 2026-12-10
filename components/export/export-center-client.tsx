@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -25,6 +25,7 @@ import {
 import {
   approveExportMasterAction,
   createEpisodeExportAction,
+  type ExportActionResult,
   exportEditPackageAction,
   getExportPreviewUrlAction,
   registerExternalMasterAction,
@@ -73,6 +74,15 @@ import type {
   ExportRecordView,
 } from "@/lib/export/queries";
 import type { ExportStatus, Json } from "@/types/database";
+
+const EXPORT_STAGE_LABELS: Record<string, string> = {
+  preparing: "Preparando",
+  assembling: "Ensamblando escenas",
+  encoding_master: "Codificando master",
+  variants: "Generando derivados",
+  validating: "Validando archivos",
+  uploading: "Guardando entregables",
+};
 
 const EXPORT_STATUS_LABELS: Record<ExportStatus, string> = {
   PENDING: "En cola",
@@ -128,11 +138,6 @@ interface ValidationView {
 
 function readValidation(value: Json): ValidationView {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as ValidationView) : {};
-}
-
-function readFiles(metadata: Json): Record<string, string> {
-  const files = (metadata as { files?: Record<string, string> } | null)?.files;
-  return files && typeof files === "object" ? files : {};
 }
 
 function CheckList({ title, checks }: { title: string; checks: ValidationCheck[] }) {
@@ -225,6 +230,7 @@ export function ExportCenterClient({
   const [rightsConfirmed, setRightsConfirmed] = useState<boolean>(false);
   const [noCloningConfirmed, setNoCloningConfirmed] = useState<boolean>(false);
   const [notes, setNotes] = useState<string>("");
+  const exportRequest = useRef<{ payload: string; key: string } | null>(null);
   const [feedback, setFeedback] = useState<{
     type: "error" | "success";
     message: string;
@@ -315,20 +321,26 @@ export function ExportCenterClient({
         noCloningConfirmed,
         notes,
       };
-      const res =
-        mode === "IN_APP"
-          ? await createEpisodeExportAction(common)
-          : await registerExternalMasterAction({
-              ...common,
-              masterPath: externalFiles.master ?? "",
-              srtPath: externalFiles.srt,
-              vttPath: externalFiles.vtt,
-            });
+      const external = {
+        masterPath: externalFiles.master ?? "",
+        srtPath: externalFiles.srt,
+        vttPath: externalFiles.vtt,
+      };
+      const payload = JSON.stringify([mode, common, mode === "EXTERNAL" ? external : null]);
+      if (exportRequest.current?.payload !== payload) {
+        exportRequest.current = { payload, key: crypto.randomUUID() };
+      }
+      const input = { ...common, requestKey: exportRequest.current.key };
+      const res: ExportActionResult = await (mode === "IN_APP"
+        ? createEpisodeExportAction(input)
+        : registerExternalMasterAction({ ...input, ...external }))
+        .catch(() => ({ error: "No se pudo confirmar la solicitud. Vuelve a intentarlo." }));
 
       if (res.error) {
         setFeedback({ type: "error", message: res.error });
         setFailedChecklist(res.checklist?.checks.filter((c) => !c.passed) ?? null);
       } else {
+        exportRequest.current = null;
         setNotes("");
         setRightsConfirmed(false);
         setNoCloningConfirmed(false);
@@ -926,7 +938,7 @@ export function ExportCenterClient({
               {data.exports.map((item) => {
                 const row = item.exportRow;
                 const validation = readValidation(row.validation);
-                const files = readFiles(row.metadata);
+                const files = item.availableFiles;
                 const running = row.status === "PENDING" || row.status === "PROCESSING";
                 return (
                   <div
@@ -970,6 +982,13 @@ export function ExportCenterClient({
                           {item.createdByName ? ` · por ${item.createdByName}` : ""}
                           {item.approvedByName ? ` · aprobada por ${item.approvedByName}` : ""}
                         </p>
+                        {running && row.attempt > 0 && (
+                          <p className="text-[11px] text-muted-foreground">
+                            {row.status === "PENDING"
+                              ? `Reintento en espera · intento anterior ${row.attempt} de 3`
+                              : `${EXPORT_STAGE_LABELS[row.stage ?? ""] ?? "Procesando"} · ${row.progress}% · intento ${row.attempt} de 3`}
+                          </p>
+                        )}
                         {row.checksum_sha256 && (
                           <p className="font-mono text-[10px] text-muted-foreground/80">
                             SHA-256 {row.checksum_sha256.slice(0, 16)}…
@@ -1011,13 +1030,13 @@ export function ExportCenterClient({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {(row.status === "VALIDATING" || row.status === "FAILED") && canApproveMaster && files.master && (
+                      {(row.status === "VALIDATING" || row.status === "FAILED") && canApproveMaster && files.includes("master") && (
                         <>
                           <Button type="button" size="sm" variant="outline" onClick={() => handlePreview(item, "master")} disabled={isPending}>
                             <PlayCircle className="h-3.5 w-3.5" />
                             Ver master
                           </Button>
-                          {files.vertical && (
+                          {files.includes("vertical") && (
                             <Button type="button" size="sm" variant="outline" onClick={() => handlePreview(item, "vertical")} disabled={isPending}>
                               <PlayCircle className="h-3.5 w-3.5" />
                               Ver vertical
@@ -1046,7 +1065,7 @@ export function ExportCenterClient({
 
                       {row.status === "APPROVED" &&
                         Object.keys(EXPORT_FILE_LABELS)
-                          .filter((key) => (key === "master" ? row.master_uri : key === "bundle" ? row.bundle_uri : files[key]))
+                          .filter((key) => files.includes(key))
                           .map((key) => (
                             <Button key={key} asChild size="sm" variant={key === "master" ? "secondary" : "outline"}>
                               <a href={`/api/exports/${row.id}/download?file=${key}`} title={EXPORT_FILE_LABELS[key]}>
@@ -1057,9 +1076,7 @@ export function ExportCenterClient({
                                     ? "Vertical"
                                     : key === "bundle"
                                       ? "Paquete"
-                                      : key === "report"
-                                        ? "Informe"
-                                        : key.toUpperCase()}
+                                      : key.toUpperCase()}
                               </a>
                             </Button>
                           ))}
@@ -1143,6 +1160,26 @@ export function ExportCenterClient({
                           {v.observability.duration_ms} ms
                         </span>
                       )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          const blob = new Blob(
+                            [JSON.stringify(inspectExport.exportRow.validation, null, 2)],
+                            { type: "application/json" },
+                          );
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement("a");
+                          a.href = url;
+                          a.download = `validacion-v${inspectExport.exportRow.version_number}.json`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Descargar informe JSON
+                      </Button>
                     </div>
                     {v.observability && (
                       <p className="font-mono text-[10px] text-muted-foreground">

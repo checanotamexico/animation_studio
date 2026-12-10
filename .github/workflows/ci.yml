@@ -77,6 +77,11 @@ jobs:
           echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_KEY" >> "$GITHUB_ENV"
           echo "INTERNAL_WORKER_TOKEN=$WORKER_TOKEN" >> "$GITHUB_ENV"
       - run: npm ci
+      - name: Verificar exportación durable con FFmpeg y Supabase
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+          export EXPORT_TEST_DB_CONTAINER=supabase_db_animation_studio
+          node tests/integration/export-worker.mjs
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - name: Playwright

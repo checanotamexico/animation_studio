@@ -163,5 +163,4 @@ export const EXPORT_FILE_LABELS: Record<string, string> = {
   thumbnail: "Miniatura 1280×720 (JPG)",
   cover: "Portada vertical 1080×1920 (PNG)",
   bundle: "Paquete de producción (JSON)",
-  report: "Informe de validación (JSON)",
 };

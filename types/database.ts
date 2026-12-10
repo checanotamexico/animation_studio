@@ -936,6 +936,15 @@ export type Database = {
           approved_at: string | null;
           created_by: string | null;
           created_at: string;
+          request_key: string | null;
+          attempt: number;
+          stage: string | null;
+          progress: number;
+          available_at: string;
+          started_at: string | null;
+          finished_at: string | null;
+          lease_token: string | null;
+          lease_until: string | null;
           updated_at: string;
         };
         Insert: {
@@ -1182,6 +1191,26 @@ export type Database = {
       };
     };
     Functions: {
+      enqueue_export: {
+        Args: { p_data: Json; p_key: string };
+        Returns: { id: string; version_number: number; status: ExportStatus }[];
+      };
+      claim_export: {
+        Args: Record<PropertyKey, never>;
+        Returns: Database["public"]["Tables"]["exports"]["Row"][];
+      };
+      advance_export: {
+        Args: {
+          p_id: string;
+          p_token: string;
+          p_stage: string;
+          p_progress?: number;
+          p_result?: Json;
+          p_error?: string;
+        };
+        Returns: boolean;
+      };
+      export_orphan_objects: { Args: Record<PropertyKey, never>; Returns: { object_path: string }[] };
       set_pilot_episode_inputs: {
         Args: { p_episode_id: string; p_person_hours: number | null; p_panel_score: number | null; p_notes?: string | null };
         Returns: undefined;

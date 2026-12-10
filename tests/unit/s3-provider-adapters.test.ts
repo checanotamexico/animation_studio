@@ -160,6 +160,56 @@ describe("Gemini (video)", () => {
       .rejects.toMatchObject({ code: "VIDEO_TIMEOUT", retryable: false });
   });
 
+  it("registra texto como estimado si no se configuran tarifas del modelo", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "g");
+    vi.stubEnv("GEMINI_TEXT_USD_PER_M_INPUT_TOKENS", "");
+    vi.stubEnv("GEMINI_TEXT_USD_PER_M_OUTPUT_TOKENS", "");
+    vi.stubGlobal("fetch", vi.fn(async () => json({
+      candidates: [{ content: { parts: [{ text: "Guion" }] } }],
+      usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 500, totalTokenCount: 1500 },
+    })));
+    const out = await new GoogleGeminiAdapter().execute(input({ model: "gemini-2.5-flash" }));
+    expect(out.actualCostAmount).toBeUndefined();
+    expect(out.costSource).toBe("ESTIMATE");
+    expect(out.units).toEqual({ input_tokens: 1000, output_tokens: 500 });
+  });
+
+  it("calcula texto solo con tarifas configuradas para el modelo", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "g");
+    vi.stubEnv("GEMINI_TEXT_USD_PER_M_INPUT_TOKENS", "0.3");
+    vi.stubEnv("GEMINI_TEXT_USD_PER_M_OUTPUT_TOKENS", "2.5");
+    vi.stubGlobal("fetch", vi.fn(async () => json({
+      candidates: [{ content: { parts: [{ text: "Guion" }] } }],
+      usageMetadata: { promptTokenCount: 1000000, candidatesTokenCount: 100000, totalTokenCount: 1100000 },
+    })));
+    const out = await new GoogleGeminiAdapter().execute(input({ model: "gemini-2.5-flash" }));
+    expect(out.actualCostAmount).toBe(0.55);
+    expect(out.costSource).toBe("CALCULATED");
+  });
+
+  it("registra imagen como estimada si no se configura su tarifa", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "g");
+    vi.stubEnv("GEMINI_IMAGE_USD_PER_IMAGE", "");
+    vi.stubGlobal("fetch", vi.fn(async () => json({
+      predictions: [{ bytesBase64Encoded: "AQID", mimeType: "image/png" }],
+    })));
+    const out = await new GoogleGeminiAdapter().execute(input({ taskType: "IMAGE_CONCEPT", model: "imagen-3.0-generate-002" }));
+    expect(out.actualCostAmount).toBeUndefined();
+    expect(out.costSource).toBe("ESTIMATE");
+    expect(out.generatedBinary?.contentType).toBe("image/png");
+  });
+
+  it("calcula imagen solo con tarifa configurada", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "g");
+    vi.stubEnv("GEMINI_IMAGE_USD_PER_IMAGE", "0.04");
+    vi.stubGlobal("fetch", vi.fn(async () => json({
+      predictions: [{ bytesBase64Encoded: "AQID", mimeType: "image/png" }],
+    })));
+    const out = await new GoogleGeminiAdapter().execute(input({ taskType: "IMAGE_CONCEPT", model: "imagen-3.0-generate-002" }));
+    expect(out.actualCostAmount).toBe(0.04);
+    expect(out.costSource).toBe("CALCULATED");
+  });
+
   it("sin modelo de video configurado no llama al proveedor", async () => {
     vi.stubEnv("GEMINI_API_KEY", "g");
     const fetchMock = vi.fn();

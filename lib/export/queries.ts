@@ -6,7 +6,7 @@ import {
   evaluateEpisodeQualityGates,
   type EpisodeQualityGatesResult,
 } from "@/lib/review/queries";
-import type { Database, Tables } from "@/types/database";
+import type { Database, Json, Tables } from "@/types/database";
 
 export interface ExportTimelineAsset {
   id: string;
@@ -48,7 +48,12 @@ export interface ExportEpisodeOverview {
 }
 
 export interface ExportRecordView {
-  exportRow: Tables<"exports">;
+  exportRow: Pick<Tables<"exports">,
+    "id" | "project_id" | "version_number" | "status" | "preset" | "source" | "destination"
+    | "duration_sec" | "created_at" | "attempt" | "stage" | "progress" | "checksum_sha256"
+    | "failure_reason" | "validation" | "technical_metadata" | "metadata"
+  >;
+  availableFiles: string[];
   episodeNumber: number;
   episodeTitle: string;
   projectTitle: string;
@@ -307,13 +312,46 @@ export async function loadExportCenterData(
   const exportViews: ExportRecordView[] = rawExports.map((row) => {
     const ep = episodeMap.get(row.episode_id);
     const proj = projectMap.get(row.project_id);
-    const thumb = (row.metadata as { files?: Record<string, string> } | null)?.files?.thumbnail;
+    const metadata = row.metadata as {
+      files?: Record<string, string>;
+      plan?: { checklist?: Json };
+      compliance?: Json;
+      notes?: Json;
+    } | null;
+    const files = metadata?.files ?? {};
+    const availableFiles = new Set(Object.keys(files).filter((file) => Boolean(files[file])));
+    if (row.master_uri) availableFiles.add("master");
+    if (row.bundle_uri) availableFiles.add("bundle");
     return {
-      exportRow: row,
+      exportRow: {
+        id: row.id,
+        project_id: row.project_id,
+        version_number: row.version_number,
+        status: row.status,
+        preset: row.preset,
+        source: row.source,
+        destination: row.destination,
+        duration_sec: row.duration_sec,
+        created_at: row.created_at,
+        attempt: row.attempt,
+        stage: row.stage,
+        progress: row.progress,
+        checksum_sha256: row.checksum_sha256,
+        failure_reason: row.request_key ? row.failure_reason
+          : row.failure_reason ? "La exportación falló." : null,
+        validation: row.validation,
+        technical_metadata: row.technical_metadata,
+        metadata: {
+          plan: { checklist: metadata?.plan?.checklist },
+          compliance: metadata?.compliance,
+          notes: metadata?.notes,
+        },
+      },
+      availableFiles: [...availableFiles],
       episodeNumber: ep?.number ?? 0,
       episodeTitle: ep?.title ?? "Episodio",
       projectTitle: proj?.title ?? "Proyecto",
-      thumbnailUrl: thumb ? thumbByPath.get(thumb) ?? null : null,
+      thumbnailUrl: files.thumbnail ? thumbByPath.get(files.thumbnail) ?? null : null,
       approvedByName: row.approved_by ? displayNameFor(exportPeople, row.approved_by) : null,
       createdByName: row.created_by ? displayNameFor(exportPeople, row.created_by) : null,
     };

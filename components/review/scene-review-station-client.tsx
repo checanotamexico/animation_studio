@@ -582,7 +582,7 @@ export function SceneReviewStationClient({
                       onValueChange={(v) => setSeverity(v as ReviewSeverity)}
                       disabled={isPending}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger aria-label="Severidad QA">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

@@ -844,7 +844,7 @@ export function ProductionMonitorClient({
                   onValueChange={(v) => setPromoteType(v as AssetType)}
                   disabled={isPending}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Tipo de activo">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -866,7 +866,7 @@ export function ProductionMonitorClient({
                   onValueChange={setPromoteProjectId}
                   disabled={isPending}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Proyecto destino">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

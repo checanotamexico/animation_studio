@@ -537,10 +537,13 @@ async function validateBundleDeliverable(
   try {
     const raw = await readFile(localPath, "utf8");
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error("el manifiesto JSON no es un objeto");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || Object.keys(parsed).length === 0) {
+      throw new Error("el manifiesto JSON debe ser un objeto no vacío");
     }
-    const missing = spec.requiredFields.filter((field) => !(field in parsed) || parsed[field] === null || parsed[field] === undefined);
+    const missing = spec.requiredFields.filter(
+      (field) => !(field in parsed) || parsed[field] === null || parsed[field] === undefined,
+    );
+    const hasSchemaVersion = typeof parsed.schema_version === "string" && parsed.schema_version.trim().length > 0;
     const dist = (parsed.distribution_metadata ?? {}) as Record<string, unknown>;
     const langOk = !dist.language || String(dist.language).toLowerCase() === expectedLanguage.toLowerCase();
 
@@ -549,14 +552,16 @@ async function validateBundleDeliverable(
         id: "bundle_manifest",
         label: `${spec.label}: estructura válida`,
         passed: missing.length === 0,
+        severity: missing.length === 0 ? "info" : hasSchemaVersion ? "error" : "warning",
+        blocking: missing.length > 0 && hasSchemaVersion,
         detail:
           missing.length === 0
             ? `JSON válido (${Math.round(record.size_bytes / 1024)} KB, schema ${String(parsed.schema_version ?? "?")})`
-            : `faltan campos obligatorios: ${missing.join(", ")}`,
+            : `faltan campos de trazabilidad: ${missing.join(", ")}`,
         category: "deliverables",
         expected: `JSON con ${spec.requiredFields.join(", ")}`,
         observed: missing.length === 0 ? "completo" : `faltan: ${missing.join(", ")}`,
-        remediation: "Regenera el paquete de producción desde el plan del episodio.",
+        remediation: "Regenera el paquete de producción desde el plan completo del episodio.",
       }),
     );
 

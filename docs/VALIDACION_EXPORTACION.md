@@ -62,7 +62,7 @@ El módulo aislado [lib/media/export-validator.ts](../lib/media/export-validator
 La política se resuelve en [lib/media/validation-config.ts](../lib/media/validation-config.ts):
 
 - **Errores bloqueantes (`blocking: true`):** impiden que la exportación pase a `VALIDATING` (pasa a `FAILED` con diagnóstico accionable). El trigger `enforce_export_update` en Postgres impide aprobar cualquier exportación con `validation->>'passed' <> 'true'`.
-- **Advertencias no bloqueantes (`severity: "warning", blocking: false`):** permiten pasar a `VALIDATING` con estado `PASSED_WITH_WARNINGS` y quedan visibles en el Centro de Exportación y en `validacion-reporte.json`.
+- **Advertencias no bloqueantes (`severity: "warning", blocking: false`):** permiten pasar a `VALIDATING` con estado `PASSED_WITH_WARNINGS` y quedan visibles en el Centro de Exportación y en el informe JSON (`exports.validation`).
 - **Checks no degradables:** `file_exists`, `file_non_empty`, `container`, `decode_integrity`, `video`, `audio`, `checksum` y `artifact_integrity` nunca pueden degradarse a no bloqueantes.
 
 ### Variables de entorno configurables
@@ -112,7 +112,7 @@ La política se resuelve en [lib/media/validation-config.ts](../lib/media/valida
 
 ## 5. Observabilidad y privacidad
 
-Cada ejecución registra en logs estructurados (`export_validation_completed`), en `exports.validation.observability` y en `validacion-reporte.json`:
+Cada ejecución registra en logs estructurados (`export_validation_completed`) y en `exports.validation.observability`:
 - `export_id` y `correlation_id` (`export-<id>-v<version>`)
 - `preset_id` y `contract_version`
 - `ffmpeg_version` y `ffprobe_version`
@@ -133,7 +133,7 @@ La función `sanitizeObservability` elimina cualquier clave sensible (`token`, `
 
 ## 7. Procedimiento para diagnosticar fallos
 
-1. Abre **Centro de Exportación → Historial → Detalle** en la versión fallida (o descarga `validacion-reporte.json`).
+1. Abre **Centro de Exportación → Historial → Detalle** en la versión fallida (y opcionalmente pulsa **Descargar informe JSON**).
 2. Revisa `blocking_failures` y los campos `expected`, `observed` y `remediation` de cada check en rojo.
 3. Busca el `correlation_id` en los logs del servidor/worker (`event: "export_validation_completed"`).
 4. Causas frecuentes:

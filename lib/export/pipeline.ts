@@ -1,12 +1,11 @@
-import { createWriteStream } from "node:fs";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
+import { createReadStream, createWriteStream, openAsBlob } from "node:fs";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline as streamPipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { logAuditEvent } from "@/lib/audit";
 import { STUDIO_ASSETS_BUCKET } from "@/lib/domain/metadata";
 import { fileExtension, mediaCategoryOf } from "@/lib/domain/media";
 import type { PlanSegment } from "@/lib/export/plan";
@@ -29,11 +28,10 @@ import {
 import { validateExportArtifacts } from "@/lib/media/export-validator";
 import { buildSubtitleCues, toSrt, toWebVtt } from "@/lib/media/subtitles";
 import type { ValidationCheck } from "@/lib/media/validation";
-import { createUserScopedSupabaseClient } from "@/lib/supabase/worker-client";
 import type { Database, Json, Tables } from "@/types/database";
 
 /**
- * Pipeline de exportación (WP-4.3): PENDING → PROCESSING → VALIDATING | FAILED.
+ * Renderiza y valida los entregables del intento reclamado por el worker.
  *
  *  - IN_APP: ensambla cada escena (video, imagen sostenida o cortinilla),
  *    mezcla la voz, normaliza a −14 LUFS y codifica el MASTER_16_9.
@@ -41,8 +39,8 @@ import type { Database, Json, Tables } from "@/types/database";
  *
  * En ambos casos deriva la vertical 9:16, subtítulos SRT/WebVTT, miniaturas,
  * inspecciona todos los artefactos finales (ffprobe, decodificación, sonoridad,
- * silencio, sincronización, subtítulos, entregables y checksums SHA-256) y
- * bloquea el paso a VALIDATING si falla cualquier check obligatorio.
+ * silencio, sincronización, subtítulos, entregables auxiliares y checksums
+ * SHA-256) y bloquea el paso a VALIDATING si falla cualquier check obligatorio.
  */
 
 type Client = SupabaseClient<Database>;
@@ -63,20 +61,62 @@ function asRecord(value: Json | null | undefined): Record<string, Json> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, Json>) : {};
 }
 
-async function downloadToFile(supabase: Client, uri: string, dest: string): Promise<void> {
-  const { data, error } = await supabase.storage.from(STUDIO_ASSETS_BUCKET).createSignedUrl(uri, 600);
-  if (error || !data?.signedUrl) throw new Error(`No se pudo leer ${uri}: ${error?.message ?? "sin URL"}`);
-  const res = await fetch(data.signedUrl);
-  if (!res.ok || !res.body) throw new Error(`No se pudo descargar ${uri} (HTTP ${res.status}).`);
-  await streamPipeline(Readable.fromWeb(res.body as unknown as NodeReadableStream), createWriteStream(dest));
+export class ExportPipelineError extends Error {
+  constructor(message: string, readonly retryable = false) {
+    super(message);
+  }
 }
 
-async function uploadFile(supabase: Client, local: string, remote: string, contentType: string): Promise<void> {
-  const body = await readFile(local);
-  const { error } = await supabase.storage
-    .from(STUDIO_ASSETS_BUCKET)
-    .upload(remote, body, { contentType, upsert: true });
-  if (error) throw new Error(`No se pudo guardar ${path.basename(remote)}: ${error.message}`);
+function transientStorage(status: unknown) {
+  const code = Number(status);
+  return !code || code === 408 || code === 429 || code >= 500;
+}
+
+async function downloadToFile(
+  supabase: Client, workspaceId: string, uri: string, dest: string, signal: AbortSignal,
+): Promise<void> {
+  if (!uri.startsWith(workspaceId + "/") || uri.split("/").some((part) => part === ".." || part === ".")) {
+    throw new ExportPipelineError("El archivo de origen no pertenece al espacio de trabajo.");
+  }
+  const { data, error } = await supabase.storage.from(STUDIO_ASSETS_BUCKET).createSignedUrl(uri, 600);
+  if (!data?.signedUrl) {
+    throw new ExportPipelineError("No se pudo obtener el archivo de origen.", transientStorage(error && "statusCode" in error ? error.statusCode : undefined));
+  }
+  const res = await fetch(data.signedUrl, { signal });
+  if (!res.ok || !res.body) {
+    throw new ExportPipelineError("No se pudo descargar el archivo de origen.", transientStorage(res.status));
+  }
+  await streamPipeline(Readable.fromWeb(res.body as unknown as NodeReadableStream), createWriteStream(dest), { signal });
+}
+
+async function uploadFile(
+  supabase: Client, local: string, remote: string, contentType: string, signal: AbortSignal,
+): Promise<number> {
+  const body = await openAsBlob(local, { type: contentType });
+  if (!body.size && contentType !== "application/x-subrip") throw new ExportPipelineError("Se generó un entregable vacío.");
+  const bucket = supabase.storage.from(STUDIO_ASSETS_BUCKET);
+  const { error } = await bucket.upload(remote, body, { contentType, upsert: false });
+  if (error) {
+    throw new ExportPipelineError("No se pudo guardar un entregable.", transientStorage("statusCode" in error ? error.statusCode : undefined));
+  }
+  const { data, error: infoError } = await bucket.info(remote);
+  if (infoError || Number(data?.size) !== body.size) {
+    throw new ExportPipelineError("No se pudo confirmar el tamaño y la disponibilidad del entregable.", true);
+  }
+  if (body.size) {
+    const { data: link } = await bucket.createSignedUrl(remote, 60);
+    if (!link?.signedUrl) throw new ExportPipelineError("No se pudo verificar la lectura del entregable.", true);
+    const result = await fetch(link.signedUrl, { headers: { Range: "bytes=0-0" }, signal });
+    await result.body?.cancel();
+    if (!result.ok) throw new ExportPipelineError("No se pudo verificar la lectura del entregable.", true);
+  }
+  return body.size;
+}
+
+async function sha256File(file: string, signal: AbortSignal): Promise<string> {
+  const hash = createHash("sha256");
+  await streamPipeline(createReadStream(file), hash, { signal });
+  return hash.digest("hex");
 }
 
 async function fileExistsNonEmpty(file: string): Promise<boolean> {
@@ -102,36 +142,40 @@ function extFor(uri: string, contentType: string | null): string {
 }
 
 async function assembleInApp(
-  supabase: Client,
   plan: StoredPlan,
   work: string,
   warnings: string[],
+  download: (uri: string, dest: string) => Promise<void>,
+  progress: (stage: string, percent: number) => Promise<void>,
+  signal: AbortSignal,
 ): Promise<string> {
   const list: string[] = [];
   for (const [i, seg] of plan.segments.entries()) {
     let visual: SegmentVisual = { kind: "slate" };
     if (seg.visual) {
       const local = path.join(work, `scene-${i}-visual.${extFor(seg.visual.uri, seg.visual.contentType)}`);
-      await downloadToFile(supabase, seg.visual.uri, local);
+      await download(seg.visual.uri, local);
       const category = mediaCategoryOf(seg.visual.contentType, seg.visual.uri);
       visual = category === "video" ? { kind: "video", file: local } : { kind: "image", file: local };
     }
     let audioFile: string | null = null;
     if (seg.audio) {
       audioFile = path.join(work, `scene-${i}-audio.${extFor(seg.audio.uri, seg.audio.contentType)}`);
-      await downloadToFile(supabase, seg.audio.uri, audioFile);
+      await download(seg.audio.uri, audioFile);
     }
     const out = path.join(work, `segment-${String(i).padStart(3, "0")}.mp4`);
     try {
       await renderSegment({ durationSec: seg.durationSec, visual, audioFile }, out);
     } catch (err) {
-      if (visual.kind === "slate") throw err;
+      signal.throwIfAborted();
+      if (visual.kind === "slate" || (err instanceof MediaToolError && err.retryable)) throw err;
       warnings.push(`Escena #${seg.orderIndex}: no se pudo decodificar el visual; se usó una cortinilla.`);
       await renderSegment({ durationSec: seg.durationSec, visual: { kind: "slate" }, audioFile }, out);
     }
+    await progress("assembling", 5 + Math.floor(40 * (i + 1) / plan.segments.length));
     list.push(`file '${out.replaceAll("'", "'\\''")}'`);
   }
-  if (list.length === 0) throw new Error("El episodio no tiene escenas que ensamblar.");
+  if (list.length === 0) throw new ExportPipelineError("El episodio no tiene escenas que ensamblar.");
 
   const listFile = path.join(work, "segments.txt");
   await writeFile(listFile, list.join("\n"));
@@ -139,66 +183,44 @@ async function assembleInApp(
   await concatSegments(listFile, assembled);
 
   const master = path.join(work, "master.mp4");
+  await progress("encoding_master", 46);
   await encodeMaster(assembled, master, MASTER_16_9);
   return master;
 }
 
 export async function runExportPipeline(
-  exportId: string,
-  options: { accessToken?: string; actorUserId: string },
-): Promise<void> {
-  if (!options.accessToken) {
-    console.error("[export] Falta la sesión del usuario para ejecutar el pipeline.", { exportId });
-    return;
-  }
-  const supabase = createUserScopedSupabaseClient(options.accessToken);
-  const { data: row } = await supabase.from("exports").select("*").eq("id", exportId).maybeSingle();
-  if (!row || row.status !== "PENDING") return;
-
-  const metadata = asRecord(row.metadata);
+  supabase: Client,
+  row: Tables<"exports">,
+  options: {
+    signal: AbortSignal;
+    tempRoot: string;
+    progress: (stage: string, percent: number) => Promise<void>;
+  },
+): Promise<{ update: Json; failure?: string }> {
+  const { progress, signal } = options;
+  const { bundle, ...metadata } = asRecord(row.metadata);
   const plan = metadata.plan as unknown as StoredPlan | undefined;
   const external = metadata.external as unknown as ExternalSource | undefined;
-  const base = `${row.workspace_id}/exports/${row.episode_id}/v${row.version_number}`;
+  const base = [row.workspace_id, "exports", row.episode_id, "render-attempts", row.id, row.lease_token].join("/");
   const correlationId = `export-${row.id}-v${row.version_number}`;
   const warnings: string[] = [];
-  let work = "";
-
-  const fail = async (reason: string, extra: Partial<Tables<"exports">> = {}) => {
-    await supabase
-      .from("exports")
-      .update({ status: "FAILED", failure_reason: reason.slice(0, 2000), ...extra })
-      .eq("id", row.id);
-    await logAuditEvent(supabase, {
-      workspaceId: row.workspace_id,
-      userId: options.actorUserId,
-      action: "EXPORT_FAILED",
-      entityType: "export",
-      entityId: row.id,
-      metadata: {
-        episode_id: row.episode_id,
-        version_number: row.version_number,
-        correlation_id: correlationId,
-        reason: reason.slice(0, 500),
-      },
-    });
-  };
+  const download = (uri: string, dest: string) => downloadToFile(supabase, row.workspace_id, uri, dest, signal);
+  const work = await mkdtemp(path.join(options.tempRoot, "attempt-"));
 
   try {
-    await supabase.from("exports").update({ status: "PROCESSING" }).eq("id", row.id);
-    work = await mkdtemp(path.join(tmpdir(), `aas-export-${row.version_number}-`));
-
     // 1. Master 16:9
     let master: string;
     if (row.source === "EXTERNAL") {
-      if (!external?.master_uri) throw new Error("Falta el archivo del master externo.");
+      if (!external?.master_uri) throw new ExportPipelineError("Falta el archivo del master externo.");
       master = path.join(work, `external.${fileExtension(external.master_uri) || "mp4"}`);
-      await downloadToFile(supabase, external.master_uri, master);
+      await download(external.master_uri, master);
     } else {
-      if (!plan) throw new Error("La exportación no tiene plan de ensamble.");
-      master = await assembleInApp(supabase, plan, work, warnings);
+      if (!plan) throw new ExportPipelineError("La exportación no tiene plan de ensamble.");
+      master = await assembleInApp(plan, work, warnings, download, progress, signal);
     }
 
     // 2. Derivados: vertical y miniaturas (si el master es legible)
+    await progress("variants", 55);
     const vertical = path.join(work, "vertical.mp4");
     const thumbnail = path.join(work, "thumbnail.jpg");
     const cover = path.join(work, "cover.png");
@@ -206,56 +228,67 @@ export async function runExportPipeline(
     let initialMasterProbe = null;
     try {
       initialMasterProbe = await probeMedia(master);
-    } catch {
-      // Un master corrupto o ilegible pasará al validador para generar diagnóstico estructurado.
+    } catch (err) {
+      signal.throwIfAborted();
+      if (err instanceof MediaToolError && err.retryable) throw err;
     }
 
     if (initialMasterProbe?.video) {
       try {
         await encodeVertical(master, vertical, VERTICAL_9_16);
       } catch (err) {
+        signal.throwIfAborted();
+        if (err instanceof MediaToolError && err.retryable) throw err;
         const msg = err instanceof Error ? err.message : "error desconocido";
         warnings.push(`No se pudo derivar la vertical 9:16: ${msg}`);
       }
       const frameAt = Math.min(2, Math.max(0, initialMasterProbe.durationSec / 3));
       try {
         await extractFrame(master, thumbnail, { atSec: frameAt, ...THUMBNAIL_SPECS.landscape, jpegQuality: 3 });
-      } catch {
-        // Se registrará en el informe de validación como entregable faltante/inválido.
+      } catch (err) {
+        signal.throwIfAborted();
+        if (err instanceof MediaToolError && err.retryable) throw err;
       }
       if (await fileExistsNonEmpty(vertical)) {
         try {
           await extractFrame(vertical, cover, { atSec: frameAt, ...THUMBNAIL_SPECS.cover });
-        } catch {
-          // Se registrará en el informe de validación.
+        } catch (err) {
+          signal.throwIfAborted();
+          if (err instanceof MediaToolError && err.retryable) throw err;
         }
       }
     }
 
-    // 3. Subtítulos es-MX: los del master externo si vinieron, si no del diálogo
+    // 3. Subtítulos es-MX y paquete de producción (JSON)
     const srt = path.join(work, "subtitles.srt");
     const vtt = path.join(work, "subtitles.vtt");
-    if (external?.srt_uri) await downloadToFile(supabase, external.srt_uri, srt);
-    if (external?.vtt_uri) await downloadToFile(supabase, external.vtt_uri, vtt);
+    if (external?.srt_uri) await download(external.srt_uri, srt);
+    if (external?.vtt_uri) await download(external.vtt_uri, vtt);
     const cues = buildSubtitleCues(
       (plan?.segments ?? []).map((s) => ({ durationSec: s.durationSec, dialogue: s.dialogue })),
     );
     if (!external?.srt_uri) await writeFile(srt, toSrt(cues), "utf8");
     if (!external?.vtt_uri) await writeFile(vtt, toWebVtt(cues, SUBTITLE_LANGUAGE), "utf8");
 
-    // 3b. Manifiesto / paquete de producción para validar su existencia, JSON y SHA-256
-    let bundleLocal: string | null = null;
-    if (row.bundle_uri) {
-      const targetBundle = path.join(work, "paquete-produccion.json");
-      try {
-        await downloadToFile(supabase, row.bundle_uri, targetBundle);
-        bundleLocal = targetBundle;
-      } catch {
-        bundleLocal = targetBundle; // Inexistente en disco → el validador reportará el faltante
-      }
-    }
+    if (!bundle) throw new ExportPipelineError("Falta el paquete de producción.");
+    const bundleFile = path.join(work, "bundle.json");
+    const bundleData = asRecord(bundle);
+    await writeFile(
+      bundleFile,
+      JSON.stringify(
+        {
+          ...bundleData,
+          export_version: row.version_number,
+          export: { ...asRecord(bundleData.export), version: row.version_number },
+        },
+        null,
+        2,
+      ),
+      "utf8",
+    );
 
     // 4. Validación audiovisual automatizada de extremo a extremo sobre artefactos finales
+    await progress("validating", 75);
     const files: Record<string, string> = {
       master: `${base}/master-16x9.mp4`,
       vertical: `${base}/vertical-9x16.mp4`,
@@ -263,8 +296,7 @@ export async function runExportPipeline(
       vtt: `${base}/subtitulos.${SUBTITLE_LANGUAGE}.vtt`,
       thumbnail: `${base}/miniatura-1280x720.jpg`,
       cover: `${base}/portada-1080x1920.png`,
-      report: `${base}/validacion-reporte.json`,
-      ...(row.bundle_uri ? { bundle: row.bundle_uri } : {}),
+      bundle: `${base}/paquete-produccion.json`,
     };
 
     const plannedDurationSec =
@@ -285,16 +317,7 @@ export async function runExportPipeline(
         vtt: { localPath: vtt, storagePath: files.vtt, contentType: "text/vtt", required: true },
         thumbnail: { localPath: thumbnail, storagePath: files.thumbnail, contentType: "image/jpeg", required: true },
         cover: { localPath: cover, storagePath: files.cover, contentType: "image/png", required: true },
-        ...(row.bundle_uri
-          ? {
-              bundle: {
-                localPath: bundleLocal,
-                storagePath: row.bundle_uri,
-                contentType: "application/json",
-                required: true,
-              },
-            }
-          : {}),
+        bundle: { localPath: bundleFile, storagePath: files.bundle, contentType: "application/json", required: true },
       },
       targetDurationSec: plan?.target_duration_sec ?? null,
       plannedDurationSec,
@@ -306,11 +329,12 @@ export async function runExportPipeline(
       },
       checklist: plan?.checklist ?? { passed: true, checks: [] },
       pipelineWarnings: warnings,
+      inspectors: {
+        sha256File: (file) => sha256File(file, signal),
+      },
     });
 
     const { report } = validationResult;
-    const reportPath = path.join(work, "validacion-reporte.json");
-    await writeFile(reportPath, JSON.stringify(report, null, 2), "utf8");
 
     console.info(
       JSON.stringify({
@@ -329,24 +353,27 @@ export async function runExportPipeline(
       }),
     );
 
-    // 5. Subir entregables generados (y el informe de validación) para inspección/descarga
-    const uploadedFiles: Record<string, string> = {
-      ...(row.bundle_uri ? { bundle: row.bundle_uri } : {}),
-    };
-    const uploads: Array<[string, string, string, string]> = [
-      ["master", master, files.master, "video/mp4"],
-      ["vertical", vertical, files.vertical, "video/mp4"],
-      ["srt", srt, files.srt, "application/x-subrip"],
-      ["vtt", vtt, files.vtt, "text/vtt"],
-      ["thumbnail", thumbnail, files.thumbnail, "image/jpeg"],
-      ["cover", cover, files.cover, "image/png"],
-      ["report", reportPath, files.report, "application/json"],
-    ];
-    for (const [key, local, remote, contentType] of uploads) {
-      if (await fileExistsNonEmpty(local)) {
-        await uploadFile(supabase, local, remote, contentType);
-        uploadedFiles[key] = remote;
-      }
+    // 5. Subir los 7 entregables generados (el informe completo se guarda en `exports.validation`)
+    await progress("uploading", 85);
+    const artifactsToUpload = [
+      ["master", master, "video/mp4"],
+      ["vertical", vertical, "video/mp4"],
+      ["srt", srt, "application/x-subrip"],
+      ["vtt", vtt, "text/vtt"],
+      ["thumbnail", thumbnail, "image/jpeg"],
+      ["cover", cover, "image/png"],
+      ["bundle", bundleFile, "application/json"],
+    ] as const;
+
+    const sizes: Record<string, number> = {};
+    const uploadedFiles: Record<string, string> = {};
+    for (const [index, [key, local, contentType]] of artifactsToUpload.entries()) {
+      signal.throwIfAborted();
+      const ready = (await fileExistsNonEmpty(local)) || (key === "srt" && report.passed);
+      if (!ready && !report.passed) continue;
+      sizes[key] = await uploadFile(supabase, local, files[key], contentType, signal);
+      uploadedFiles[key] = files[key];
+      await progress("uploading", 86 + index * 2);
     }
 
     const thumbRec = report.artifacts.find((a) => a.key === "thumbnail");
@@ -373,13 +400,15 @@ export async function runExportPipeline(
       cover: validationResult.coverProbe,
       thumbnail_bytes: thumbRec?.size_bytes ?? 0,
       cover_bytes: coverRec?.size_bytes ?? 0,
+      artifact_bytes: sizes,
       artifacts: report.artifacts,
       observability: report.observability,
       warnings: report.warnings,
     };
 
-    const update: Partial<Tables<"exports">> = {
+    const update = {
       master_uri: uploadedFiles.master ?? null,
+      bundle_uri: uploadedFiles.bundle ?? null,
       checksum_sha256: validationResult.masterSha256,
       duration_sec: validationResult.masterProbe
         ? Math.round(validationResult.masterProbe.durationSec)
@@ -389,53 +418,18 @@ export async function runExportPipeline(
       metadata: { ...metadata, files: uploadedFiles } as unknown as Json,
     };
 
-    if (!report.passed) {
-      await fail(
-        `No pasó la validación automática: ${report.blocking_failures.join("; ") || "requisitos obligatorios incumplidos"}`,
-        update,
-      );
-      return;
-    }
-
-    const { error: updateError } = await supabase
-      .from("exports")
-      .update({ ...update, status: "VALIDATING", failure_reason: null })
-      .eq("id", row.id);
-    if (updateError) throw new Error(updateError.message);
-
-    await logAuditEvent(supabase, {
-      workspaceId: row.workspace_id,
-      userId: options.actorUserId,
-      action: "EXPORT_VALIDATED",
-      entityType: "export",
-      entityId: row.id,
-      metadata: {
-        episode_id: row.episode_id,
-        version_number: row.version_number,
-        correlation_id: correlationId,
-        preset: report.preset_id,
-        contract_version: report.contract_version,
-        source: row.source,
-        validation_status: report.status,
-        warnings_count: report.summary.warnings,
-        duration_sec: validationResult.masterProbe
-          ? Math.round(validationResult.masterProbe.durationSec)
-          : null,
-        checksum_sha256: validationResult.masterSha256,
-        loudness_lufs: validationResult.masterLoudness?.integratedLufs ?? null,
-        ffmpeg_version: report.observability.ffmpeg_version,
-        ffprobe_version: report.observability.ffprobe_version,
-      },
-    });
-  } catch (err) {
-    const reason =
-      err instanceof MediaToolError
-        ? `${err.message}. ${err.stderr.split("\n").filter(Boolean).slice(-3).join(" ")}`
-        : err instanceof Error
-          ? err.message
-          : "Error desconocido en el ensamble.";
-    await fail(reason);
+    return {
+      update,
+      failure: report.passed
+        ? undefined
+        : (
+            "No pasó la validación automática: " +
+            (report.blocking_failures.join(" · ") || "requisitos obligatorios incumplidos")
+          ).slice(0, 2000),
+    };
   } finally {
-    if (work) await rm(work, { recursive: true, force: true });
+    await rm(work, { recursive: true, force: true }).catch(() => {
+      console.warn(JSON.stringify({ event: "export_temp_cleanup_failed", exportId: row.id }));
+    });
   }
 }
