@@ -1,6 +1,6 @@
-# Manual Completo de Uso y Operación — AI Animation Studio (MVP v1.0)
+# Manual Completo de Uso y Operación — Michiestudio IA Animacion (MVP v1.0)
 
-> **Propósito:** Guía operativa oficial para productores, directores creativos, guionistas, diseñadores de personajes, animadores 3D, editores y revisores de calidad que operan **AI Animation Studio**.  
+> **Propósito:** Guía operativa oficial para productores, directores creativos, guionistas, diseñadores de personajes, animadores 3D, editores y revisores de calidad que operan **Michiestudio IA Animacion**.  
 > **Caso práctico de referencia:** Producción completa del episodio piloto **"El Michinoticiero — Ep. #1: El Gran Apagón de Croquetas"**.
 
 ---
@@ -26,7 +26,7 @@
 
 ## 1. Introducción y Arquitectura del Flujo de Trabajo
 
-**AI Animation Studio** es una plataforma de producción audiovisual asistida por inteligencia artificial diseñada para operar con **gobierno de versiones, control de derechos, revisión humana obligatoria y trazabilidad completa de principio a fin**. A diferencia de herramientas aisladas de generación, cada escena, activo, prompt, costo y decisión de aprobación queda enlazado en un hilo auditable.
+**Michiestudio IA Animacion** es una plataforma de producción audiovisual asistida por inteligencia artificial diseñada para operar con **gobierno de versiones, control de derechos, revisión humana obligatoria y trazabilidad completa de principio a fin**. A diferencia de herramientas aisladas de generación, cada escena, activo, prompt, costo y decisión de aprobación queda enlazado en un hilo auditable.
 
 ### Ciclo de Producción End-to-End
 

@@ -20,34 +20,54 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+
+  /* Official Michiestudio IA Animacion / Michinoticiero Brand Palette */
+  --color-brand-orange: var(--brand-orange);
+  --color-brand-navy: var(--brand-navy);
+  --color-brand-cream: var(--brand-cream);
+  --color-brand-green: var(--brand-green);
+  --color-brand-slate: var(--brand-slate);
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --font-sans: var(--font-inter), var(--font-plus-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-heading: var(--font-plus-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 :root {
-  --background: #09090b;
-  --foreground: #fafafa;
-  --card: #111114;
-  --card-foreground: #fafafa;
-  --popover: #111114;
-  --popover-foreground: #fafafa;
-  --primary: #6366f1;
-  --primary-foreground: #ffffff;
-  --secondary: #1e1e24;
-  --secondary-foreground: #e4e4e7;
-  --muted: #18181b;
-  --muted-foreground: #a1a1aa;
-  --accent: #27272a;
-  --accent-foreground: #fafafa;
-  --destructive: #ef4444;
-  --destructive-foreground: #fafafa;
-  --border: #27272a;
-  --input: #27272a;
-  --ring: #6366f1;
+  /* Official Palette (Manual de Identidad Visual V1.0)
+     60% Azul Noche (#132238) + Crema Papel (#F7F4EE)
+     25% Gris Pizarra (#2D3748) & studio paper neutrals
+     15% Naranja Editorial (#FF6B2B) + Verde Verificado (#1E9E6A) */
+  --brand-orange: #FF6B2B;
+  --brand-navy: #132238;
+  --brand-cream: #F7F4EE;
+  --brand-green: #1E9E6A;
+  --brand-slate: #2D3748;
+
+  --background: #F7F4EE;
+  --foreground: #132238;
+  --card: #FFFFFF;
+  --card-foreground: #132238;
+  --popover: #FFFFFF;
+  --popover-foreground: #132238;
+  --primary: #FF6B2B;
+  --primary-foreground: #FFFFFF;
+  --secondary: #ECE6DA;
+  --secondary-foreground: #132238;
+  --muted: #EFECE4;
+  --muted-foreground: #4A5568;
+  --accent: #EAE4D7;
+  --accent-foreground: #132238;
+  --destructive: #C53030;
+  --destructive-foreground: #FFFFFF;
+  --border: #DDD7C9;
+  --input: #CFC8B8;
+  --ring: #FF6B2B;
   --radius: 0.625rem;
 }
 
@@ -59,5 +79,26 @@ body {
   background-color: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-heading);
+  letter-spacing: -0.02em;
+}
+
+.font-mono,
+code,
+pre,
+time {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background-color: rgba(255, 107, 43, 0.22);
+  color: #132238;
 }

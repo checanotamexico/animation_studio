@@ -91,7 +91,7 @@ export default async function ProjectsPage() {
       </div>
 
       {!isAdmin && (
-        <div className="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+        <div className="flex items-start gap-3 rounded-lg border border-[#FF6B2B]/35 bg-[#FF6B2B]/10 p-4 text-sm text-[#9A3412]">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
             Tu rol actual es <code className="font-mono">{context.role}</code>.

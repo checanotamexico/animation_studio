@@ -1,5 +1,6 @@
 "use client";
 
+import { recordedGenerationCost } from "@/lib/ai/costs";
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,7 +15,6 @@ import {
   FileCode2,
   GitBranch,
   Loader2,
-  Play,
   RefreshCw,
   RotateCcw,
   Sparkles,
@@ -138,7 +138,6 @@ export function ProductionMonitorClient({
     "ALL",
   );
   const [isPending, startTransition] = useTransition();
-  const [isProcessingQueue, setIsProcessingQueue] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "error" | "success";
     message: string;
@@ -167,7 +166,7 @@ export function ProductionMonitorClient({
   ).length;
   const failedCount = tasks.filter((t) => t.task.status === "FAILED").length;
   const totalCostUsd = tasks.reduce(
-    (sum, item) => sum + (Number(item.task.cost_amount) || 0),
+    (sum, item) => sum + recordedGenerationCost(item.task),
     0,
   );
 
@@ -189,47 +188,6 @@ export function ProductionMonitorClient({
     }
     return true;
   });
-
-  async function handleProcessQueueNow() {
-    setFeedback(null);
-    setIsProcessingQueue(true);
-    try {
-      const response = await fetch("/api/tasks/process", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ async: false }),
-      });
-      const data = (await response.json()) as {
-        error?: string;
-        processed?: boolean;
-        message?: string;
-      };
-      if (!response.ok) {
-        setFeedback({
-          type: "error",
-          message: data.error ?? "No se pudo procesar la cola.",
-        });
-      } else if (data.processed) {
-        setFeedback({
-          type: "success",
-          message: "Siguiente tarea de la cola procesada correctamente.",
-        });
-      } else {
-        setFeedback({
-          type: "success",
-          message: data.message ?? "No hay tareas QUEUED pendientes.",
-        });
-      }
-      router.refresh();
-    } catch {
-      setFeedback({
-        type: "error",
-        message: "Error de red invocando /api/tasks/process.",
-      });
-    } finally {
-      setIsProcessingQueue(false);
-    }
-  }
 
   function handleCancel(taskId: string) {
     setFeedback(null);
@@ -342,7 +300,7 @@ export function ProductionMonitorClient({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold text-emerald-400">
+            <p className="text-2xl font-bold text-[#1E9E6A]">
               {completedCount}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -358,7 +316,7 @@ export function ProductionMonitorClient({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold text-red-400">{failedCount}</p>
+            <p className="text-2xl font-bold text-red-600">{failedCount}</p>
             <p className="mt-0.5 text-xs text-muted-foreground">
               Reintentables sin perder historial
             </p>
@@ -370,7 +328,7 @@ export function ProductionMonitorClient({
             <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Costo Acumulado (FR-019)
             </CardTitle>
-            <Coins className="h-4 w-4 text-amber-400" />
+            <Coins className="h-4 w-4 text-[#FF6B2B]" />
           </CardHeader>
           <CardContent>
             <p className="font-mono text-2xl font-bold">
@@ -391,7 +349,7 @@ export function ProductionMonitorClient({
             onClick={() => setActiveTab("queue")}
             className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${
               activeTab === "queue"
-                ? "bg-primary/15 text-indigo-200 ring-1 ring-primary/35"
+                ? "bg-primary/15 text-[#132238] ring-1 ring-primary/35"
                 : "text-muted-foreground hover:bg-accent hover:text-foreground"
             }`}
           >
@@ -407,7 +365,7 @@ export function ProductionMonitorClient({
             onClick={() => setActiveTab("templates")}
             className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${
               activeTab === "templates"
-                ? "bg-primary/15 text-indigo-200 ring-1 ring-primary/35"
+                ? "bg-primary/15 text-[#132238] ring-1 ring-primary/35"
                 : "text-muted-foreground hover:bg-accent hover:text-foreground"
             }`}
           >
@@ -421,22 +379,6 @@ export function ProductionMonitorClient({
 
         {activeTab === "queue" && (
           <div className="flex flex-wrap items-center gap-2">
-            {tasks.some((t) => t.task.status === "QUEUED") && (
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={handleProcessQueueNow}
-                disabled={isProcessingQueue}
-              >
-                {isProcessingQueue ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Play className="h-3.5 w-3.5" />
-                )}
-                Procesar cola ahora
-              </Button>
-            )}
             <Button
               type="button"
               size="sm"
@@ -455,8 +397,8 @@ export function ProductionMonitorClient({
           role="alert"
           className={`rounded-lg border p-3.5 text-sm ${
             feedback.type === "error"
-              ? "border-red-500/40 bg-red-500/10 text-red-200"
-              : "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+              ? "border-red-600/35 bg-red-50 text-red-800"
+              : "border-[#1E9E6A]/40 bg-[#1E9E6A]/10 text-[#126B47]"
           }`}
         >
           {feedback.message}
@@ -493,7 +435,7 @@ export function ProductionMonitorClient({
                   onClick={() => setStatusFilter(st)}
                   className={`rounded-md border px-2.5 py-1 font-mono text-[11px] transition-colors cursor-pointer ${
                     statusFilter === st
-                      ? "border-primary bg-primary/15 text-indigo-200"
+                      ? "border-primary bg-primary/15 text-[#132238]"
                       : "border-border text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -553,7 +495,7 @@ export function ProductionMonitorClient({
                   t.started_at,
                   t.completed_at,
                 );
-                const costNum = Number(t.cost_amount ?? 0);
+                const costNum = Number(t.actual_cost_amount ?? t.estimated_cost_amount ?? 0);
                 const meta =
                   t.provider_metadata &&
                   typeof t.provider_metadata === "object" &&
@@ -586,7 +528,7 @@ export function ProductionMonitorClient({
                               Intento #{t.attempt_number}
                             </Badge>
                             {t.parent_task_id && (
-                              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-amber-300">
+                              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#B84312]">
                                 <GitBranch className="h-3 w-3" />
                                 Reintento de {t.parent_task_id.slice(0, 8)}…
                               </span>
@@ -597,7 +539,7 @@ export function ProductionMonitorClient({
                             {item.projectId && item.episodeId && item.sceneOrder ? (
                               <Link
                                 href={`/dashboard/projects/${item.projectId}/episodes/${item.episodeId}`}
-                                className="hover:text-indigo-300 transition-colors"
+                                className="hover:text-[#FF6B2B] transition-colors"
                               >
                                 {item.projectTitle} · EP #{item.episodeNumber} ·
                                 Escena #{item.sceneOrder}
@@ -615,9 +557,9 @@ export function ProductionMonitorClient({
                               <Clock className="h-3.5 w-3.5" />
                               Tiempo: {durationLabel}
                             </span>
-                            <span className="inline-flex items-center gap-1 font-mono text-amber-300">
+                            <span className="inline-flex items-center gap-1 font-mono text-[#B84312]">
                               <Coins className="h-3.5 w-3.5" />
-                              ${costNum.toFixed(4)} {t.cost_currency}
+                              ${costNum.toFixed(4)} {t.cost_currency} · {t.cost_source === "ESTIMATE" || t.actual_cost_amount === null ? "Estimado" : t.cost_source === "PROVIDER" ? "Proveedor" : "Calculado"}
                             </span>
                             <span className="font-mono text-[11px]">
                               ID: {t.id.slice(0, 8)}…
@@ -638,7 +580,7 @@ export function ProductionMonitorClient({
                               type="button"
                               size="sm"
                               variant="outline"
-                              className="text-red-300 hover:text-red-200"
+                              className="text-red-700 hover:text-red-900"
                               onClick={() => handleCancel(t.id)}
                               disabled={isPending}
                             >
@@ -669,7 +611,7 @@ export function ProductionMonitorClient({
                               <Button
                                 type="button"
                                 size="sm"
-                                className="bg-emerald-600 hover:bg-emerald-500 text-white"
+                                className="bg-[#1E9E6A] hover:bg-[#178257] text-white"
                                 onClick={() => openPromoteModal(item)}
                                 disabled={isPending}
                               >
@@ -685,7 +627,7 @@ export function ProductionMonitorClient({
                                 <Link
                                   href={`/dashboard/projects/${item.projectId}/assets/${item.outputAssetGroupId}`}
                                 >
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-[#1E9E6A]" />
                                   Ver en Biblioteca
                                 </Link>
                               </Button>
@@ -707,8 +649,8 @@ export function ProductionMonitorClient({
 
                       {/* Error Message */}
                       {t.status === "FAILED" && t.error_message && (
-                        <div className="flex items-start gap-2.5 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-200">
-                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+                        <div className="flex items-start gap-2.5 rounded-lg border border-red-600/35 bg-red-50 p-3 text-xs text-red-800">
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
                           <div>
                             <p className="font-semibold">
                               Error reportado por {t.provider}
@@ -720,9 +662,9 @@ export function ProductionMonitorClient({
 
                       {/* Completed Output Preview */}
                       {t.status === "COMPLETED" && (
-                        <div className="space-y-3 rounded-lg border border-emerald-500/25 bg-background/60 p-4">
+                        <div className="space-y-3 rounded-lg border border-[#1E9E6A]/25 bg-background/60 p-4">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-xs font-semibold text-emerald-300">
+                            <p className="text-xs font-semibold text-[#126B47]">
                               Resultado generado
                             </p>
                             {item.signedResultUrl && (
@@ -741,7 +683,7 @@ export function ProductionMonitorClient({
 
                           {item.signedResultUrl &&
                           isImageFormat(item.contentType ?? t.result_uri) ? (
-                            <div className="overflow-hidden rounded-lg border border-border bg-black/50 p-2 flex justify-center">
+                            <div className="overflow-hidden rounded-lg border border-border bg-[#132238] p-2 flex justify-center">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img
                                 src={item.signedResultUrl}
@@ -752,7 +694,7 @@ export function ProductionMonitorClient({
                           ) : item.signedResultUrl &&
                             isAudioFormat(item.contentType ?? t.result_uri) ? (
                             <div className="flex items-center gap-3 rounded-lg border border-border bg-card p-3">
-                              <FileAudio className="h-6 w-6 text-sky-400 shrink-0" />
+                              <FileAudio className="h-6 w-6 text-[#2D4A73] shrink-0" />
                               <audio
                                 controls
                                 src={item.signedResultUrl}
@@ -950,7 +892,7 @@ export function ProductionMonitorClient({
             </Button>
             <Button
               type="button"
-              className="bg-emerald-600 hover:bg-emerald-500 text-white"
+              className="bg-[#1E9E6A] hover:bg-[#178257] text-white"
               onClick={handleConfirmPromote}
               disabled={isPending || !promoteName.trim() || !promoteProjectId}
             >

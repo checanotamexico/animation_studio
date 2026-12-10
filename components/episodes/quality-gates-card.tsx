@@ -79,8 +79,8 @@ export function QualityGatesCard({
     <Card
       className={
         gates.allPassed
-          ? "border-emerald-500/35 bg-card"
-          : "border-amber-500/30 bg-card"
+          ? "border-[#1E9E6A]/35 bg-card"
+          : "border-[#FF6B2B]/35 bg-card"
       }
     >
       <CardHeader className="pb-3">
@@ -89,7 +89,7 @@ export function QualityGatesCard({
             <CardTitle className="flex items-center gap-2 text-sm">
               <ShieldCheck
                 className={`h-4 w-4 ${
-                  gates.allPassed ? "text-emerald-400" : "text-amber-400"
+                  gates.allPassed ? "text-[#1E9E6A]" : "text-[#FF6B2B]"
                 }`}
               />
               Puertas de Calidad del Episodio (FR-022 / AC-08)
@@ -127,7 +127,7 @@ export function QualityGatesCard({
                 size="sm"
                 className={
                   gates.allPassed
-                    ? "bg-emerald-600 hover:bg-emerald-500 text-white"
+                    ? "bg-[#1E9E6A] hover:bg-[#178257] text-white"
                     : ""
                 }
                 variant={gates.allPassed ? "default" : "outline"}
@@ -161,8 +161,8 @@ export function QualityGatesCard({
             role="alert"
             className={`rounded-lg border p-3 text-xs ${
               feedback.type === "error"
-                ? "border-red-500/40 bg-red-500/10 text-red-200"
-                : "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+                ? "border-red-600/35 bg-red-50 text-red-800"
+                : "border-[#1E9E6A]/40 bg-[#1E9E6A]/10 text-[#126B47]"
             }`}
           >
             {feedback.message}
@@ -174,15 +174,15 @@ export function QualityGatesCard({
           <div
             className={`rounded-lg border p-3 ${
               gates.hasApprovedScript
-                ? "border-emerald-500/30 bg-emerald-500/5"
-                : "border-red-500/30 bg-red-500/5"
+                ? "border-[#1E9E6A]/30 bg-[#1E9E6A]/6"
+                : "border-red-600/30 bg-red-50/60"
             }`}
           >
             <div className="flex items-center gap-2 font-semibold">
               {gates.hasApprovedScript ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="h-4 w-4 text-[#1E9E6A] shrink-0" />
               ) : (
-                <XCircle className="h-4 w-4 text-red-400 shrink-0" />
+                <XCircle className="h-4 w-4 text-red-600 shrink-0" />
               )}
               <span>Guion aprobado</span>
             </div>
@@ -197,15 +197,15 @@ export function QualityGatesCard({
           <div
             className={`rounded-lg border p-3 ${
               gates.allScenesApproved
-                ? "border-emerald-500/30 bg-emerald-500/5"
-                : "border-red-500/30 bg-red-500/5"
+                ? "border-[#1E9E6A]/30 bg-[#1E9E6A]/6"
+                : "border-red-600/30 bg-red-50/60"
             }`}
           >
             <div className="flex items-center gap-2 font-semibold">
               {gates.allScenesApproved ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="h-4 w-4 text-[#1E9E6A] shrink-0" />
               ) : (
-                <XCircle className="h-4 w-4 text-red-400 shrink-0" />
+                <XCircle className="h-4 w-4 text-red-600 shrink-0" />
               )}
               <span>Escenas aprobadas</span>
             </div>
@@ -220,7 +220,7 @@ export function QualityGatesCard({
                   <Link
                     key={sc.id}
                     href={`/dashboard/projects/${projectId}/review/scenes/${sc.id}`}
-                    className="rounded border border-border bg-background/80 px-1.5 py-0.5 font-mono text-[10px] text-indigo-300 hover:border-primary"
+                    className="rounded border border-border bg-background/80 px-1.5 py-0.5 font-mono text-[10px] text-[#C84B14] hover:border-primary"
                   >
                     Revisar #{sc.orderIndex}
                   </Link>
@@ -233,15 +233,15 @@ export function QualityGatesCard({
           <div
             className={`rounded-lg border p-3 ${
               gates.allLinkedAssetsApproved
-                ? "border-emerald-500/30 bg-emerald-500/5"
-                : "border-red-500/30 bg-red-500/5"
+                ? "border-[#1E9E6A]/30 bg-[#1E9E6A]/6"
+                : "border-red-600/30 bg-red-50/60"
             }`}
           >
             <div className="flex items-center gap-2 font-semibold">
               {gates.allLinkedAssetsApproved ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="h-4 w-4 text-[#1E9E6A] shrink-0" />
               ) : (
-                <XCircle className="h-4 w-4 text-red-400 shrink-0" />
+                <XCircle className="h-4 w-4 text-red-600 shrink-0" />
               )}
               <span>Activos vinculados</span>
             </div>
@@ -256,7 +256,7 @@ export function QualityGatesCard({
                   <Link
                     key={a.id}
                     href={`/dashboard/projects/${projectId}/assets/${a.assetGroupId}`}
-                    className="rounded border border-border bg-background/80 px-1.5 py-0.5 font-mono text-[10px] text-amber-300 hover:border-primary"
+                    className="rounded border border-border bg-background/80 px-1.5 py-0.5 font-mono text-[10px] text-[#B84312] hover:border-primary"
                   >
                     {a.name} (v{a.versionNumber})
                   </Link>
@@ -269,15 +269,15 @@ export function QualityGatesCard({
           <div
             className={`rounded-lg border p-3 ${
               gates.zeroCriticalDefects
-                ? "border-emerald-500/30 bg-emerald-500/5"
-                : "border-red-500/30 bg-red-500/5"
+                ? "border-[#1E9E6A]/30 bg-[#1E9E6A]/6"
+                : "border-red-600/30 bg-red-50/60"
             }`}
           >
             <div className="flex items-center gap-2 font-semibold">
               {gates.zeroCriticalDefects ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="h-4 w-4 text-[#1E9E6A] shrink-0" />
               ) : (
-                <AlertOctagon className="h-4 w-4 text-red-400 shrink-0" />
+                <AlertOctagon className="h-4 w-4 text-red-600 shrink-0" />
               )}
               <span>Defectos CRITICAL</span>
             </div>
@@ -293,7 +293,7 @@ export function QualityGatesCard({
                     <Link
                       key={d.reviewId}
                       href={`/dashboard/projects/${projectId}/review/scenes/${d.targetId}`}
-                      className="rounded border border-red-500/40 bg-red-500/10 px-1.5 py-0.5 font-mono text-[10px] text-red-200 hover:border-red-400"
+                      className="rounded border border-red-600/35 bg-red-50 px-1.5 py-0.5 font-mono text-[10px] text-red-800 hover:border-red-600"
                     >
                       Resolver Escena #{d.sceneOrder ?? "?"}
                     </Link>

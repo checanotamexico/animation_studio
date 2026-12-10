@@ -137,7 +137,7 @@ export default async function AssetDetailPage({
           {project.title} · Activos
         </Link>
         <ChevronRight className="h-3.5 w-3.5" />
-        <span className="text-indigo-300">{primary.name}</span>
+        <span className="text-[#C84B14]">{primary.name}</span>
       </div>
 
       <AssetDetailClient

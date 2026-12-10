@@ -33,7 +33,7 @@ export default async function PromptTemplatesPage() {
             Producción
           </Link>
           <ChevronRight className="h-3.5 w-3.5" />
-          <span className="text-indigo-300">Plantillas de Prompts</span>
+          <span className="text-[#C84B14]">Plantillas de Prompts</span>
         </div>
 
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

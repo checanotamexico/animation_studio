@@ -1,5 +1,6 @@
 "use server";
 
+import { recordedGenerationCost } from "@/lib/ai/costs";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
@@ -91,7 +92,7 @@ function buildMasterSlateSvg(input: {
   const barY = 340;
   const barHeight = 42;
 
-  const palette = ["#6366f1", "#10b981", "#0ea5e9", "#f59e0b", "#ec4899"];
+  const palette = ["#FF6B2B", "#1E9E6A", "#2D4A73", "#D9561E", "#157A52"];
   let cursorX = barX;
   const segmentsSvg = input.scenes
     .map((sc, idx) => {
@@ -123,29 +124,33 @@ function buildMasterSlateSvg(input: {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
   <defs>
     <linearGradient id="slateBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#09090b" />
-      <stop offset="100%" stop-color="#181825" />
+      <stop offset="0%" stop-color="#132238" />
+      <stop offset="100%" stop-color="#0D1829" />
     </linearGradient>
   </defs>
   <rect width="${width}" height="${height}" fill="url(#slateBg)" />
-  <rect x="24" y="24" width="${width - 48}" height="${height - 48}" rx="16" fill="none" stroke="#3f3f46" stroke-width="2" />
-  <rect x="48" y="48" width="230" height="28" rx="6" fill="#6366f1" opacity="0.22" />
-  <text x="62" y="67" fill="#a5b4fc" font-family="monospace" font-size="13" font-weight="bold">AI ANIMATION STUDIO · MASTER</text>
-  <rect x="${width - 248}" y="48" width="200" height="28" rx="6" fill="#10b981" opacity="0.2" />
-  <text x="${width - 234}" y="67" fill="#6ee7b7" font-family="monospace" font-size="12" font-weight="bold">RIGHTS VERIFIED · v${input.versionNumber}</text>
+  <rect x="0" y="0" width="260" height="8" fill="#FF6B2B" />
+  <rect x="260" y="0" width="${width - 420}" height="8" fill="#1D3557" />
+  <rect x="${width - 160}" y="0" width="160" height="8" fill="#1E9E6A" />
+  <rect x="24" y="24" width="${width - 48}" height="${height - 48}" rx="16" fill="none" stroke="#2D3748" stroke-width="2" />
+  <rect x="48" y="48" width="10" height="30" rx="2" fill="#FF6B2B" />
+  <rect x="64" y="48" width="350" height="30" rx="6" fill="#0B1524" stroke="#2D3748" stroke-width="1" />
+  <text x="78" y="68" fill="#F7F4EE" font-family="sans-serif" font-size="13" font-weight="bold">MICHIESTUDIO IA ANIMACION · MASTER</text>
+  <rect x="${width - 258}" y="48" width="210" height="30" rx="6" fill="#1E9E6A" />
+  <text x="${width - 242}" y="68" fill="#FFFFFF" font-family="monospace" font-size="12" font-weight="bold">VERIFICADO · v${input.versionNumber}</text>
 
-  <text x="48" y="122" fill="#fafafa" font-family="sans-serif" font-size="30" font-weight="bold">${escapeXml(input.projectTitle)} — EP #${input.episodeNumber}</text>
-  <text x="48" y="154" fill="#a1a1aa" font-family="sans-serif" font-size="18">${escapeXml(input.episodeTitle)}</text>
-  <text x="48" y="182" fill="#818cf8" font-family="monospace" font-size="13">${escapeXml(input.presetLabel)} | ${escapeXml(input.resolution)} | Destino: ${escapeXml(input.destination)} | Guion: ${input.scriptVersion ? `v${input.scriptVersion}` : "N/A"} | Duración: ${escapeXml(formatDuration(input.totalDurationSec))}</text>
+  <text x="48" y="122" fill="#F7F4EE" font-family="sans-serif" font-size="30" font-weight="bold">${escapeXml(input.projectTitle)} — EP #${input.episodeNumber}</text>
+  <text x="48" y="154" fill="#CBD5E1" font-family="sans-serif" font-size="18">${escapeXml(input.episodeTitle)}</text>
+  <text x="48" y="182" fill="#FF8A54" font-family="monospace" font-size="13">${escapeXml(input.presetLabel)} | ${escapeXml(input.resolution)} | Destino: ${escapeXml(input.destination)} | Guion: ${input.scriptVersion ? `v${input.scriptVersion}` : "N/A"} | Duración: ${escapeXml(formatDuration(input.totalDurationSec))}</text>
 
   ${sceneLinesSvg}
 
-  <text x="48" y="${barY - 12}" fill="#a1a1aa" font-family="monospace" font-size="12">LÍNEA DE TIEMPO ENSAMBLADA (${input.scenes.length} ESCENAS APROBADAS)</text>
+  <text x="48" y="${barY - 12}" fill="#CBD5E1" font-family="monospace" font-size="12">LÍNEA DE TIEMPO ENSAMBLADA (${input.scenes.length} ESCENAS APROBADAS)</text>
   ${segmentsSvg}
 
-  <line x1="48" y1="436" x2="${width - 48}" y2="436" stroke="#27272a" stroke-width="1" />
-  <text x="48" y="466" fill="#71717a" font-family="monospace" font-size="12">Generado: ${escapeXml(input.generatedAtIso)} | Trazabilidad completa adjunta en export-v${input.versionNumber}-bundle.json</text>
-  <text x="48" y="490" fill="#52525b" font-family="monospace" font-size="11">FR-023 · AC-09 · Verificación humana de derechos y revisión editorial completada</text>
+  <line x1="48" y1="436" x2="${width - 48}" y2="436" stroke="#2D3748" stroke-width="1" />
+  <text x="48" y="466" fill="#94A3B8" font-family="monospace" font-size="12">Generado: ${escapeXml(input.generatedAtIso)} | Trazabilidad completa adjunta en export-v${input.versionNumber}-bundle.json</text>
+  <text x="48" y="490" fill="#64748B" font-family="monospace" font-size="11">BY CHECA NOTA MÉXICO · FR-023 · AC-09 · Verificación humana de derechos y revisión editorial completada</text>
 </svg>`;
 
   return new Uint8Array(Buffer.from(svg, "utf8"));
@@ -285,7 +290,7 @@ export async function createEpisodeExportAction(input: {
       0,
     );
     const totalAiCostUsd = tasks.reduce(
-      (sum, t) => sum + (Number(t.cost_amount) || 0),
+      (sum, t) => sum + recordedGenerationCost(t),
       0,
     );
 
@@ -339,7 +344,8 @@ export async function createEpisodeExportAction(input: {
               model: officialTask.model,
               prompt: officialTask.prompt,
               result_uri: officialTask.result_uri,
-              cost_amount: officialTask.cost_amount,
+              cost_amount: officialTask.actual_cost_amount ?? officialTask.estimated_cost_amount,
+              cost_source: officialTask.cost_source,
               cost_currency: officialTask.cost_currency,
               provider_metadata: officialTask.provider_metadata,
             }
@@ -361,7 +367,7 @@ export async function createEpisodeExportAction(input: {
 
     const productionBundle = {
       schema_version: "1.0.0",
-      studio: "AI Animation Studio",
+      studio: "Michiestudio IA Animacion (by Checa Nota México)",
       exported_at: nowIso,
       export_version: nextVersion,
       preset: {

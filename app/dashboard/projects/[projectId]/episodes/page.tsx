@@ -127,7 +127,7 @@ export default async function ProjectEpisodesPage({
           <ChevronRight className="h-3.5 w-3.5" />
           <span className="text-foreground">{project.title}</span>
           <ChevronRight className="h-3.5 w-3.5" />
-          <span className="text-indigo-300">Episodios</span>
+          <span className="text-[#C84B14]">Episodios</span>
         </div>
 
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -157,7 +157,7 @@ export default async function ProjectEpisodesPage({
       </div>
 
       {!canEdit && (
-        <div className="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+        <div className="flex items-start gap-3 rounded-lg border border-[#FF6B2B]/35 bg-[#FF6B2B]/10 p-4 text-sm text-[#9A3412]">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
             Tu rol actual es <code className="font-mono">{role}</code>. Para
@@ -258,7 +258,7 @@ export default async function ProjectEpisodesPage({
                         </Badge>
                         <Link
                           href={`/dashboard/projects/${project.id}/episodes/${ep.id}`}
-                          className="text-base font-semibold text-foreground hover:text-indigo-300 transition-colors"
+                          className="text-base font-semibold text-foreground hover:text-[#FF6B2B] transition-colors"
                         >
                           {ep.title}
                         </Link>

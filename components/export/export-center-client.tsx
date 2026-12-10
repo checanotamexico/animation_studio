@@ -190,7 +190,7 @@ export function ExportCenterClient({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold text-emerald-400">
+            <p className="text-2xl font-bold text-[#1E9E6A]">
               {exportableEpisodes.length}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -225,7 +225,7 @@ export function ExportCenterClient({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-sm font-semibold text-indigo-300">
+            <p className="text-sm font-semibold text-[#C84B14]">
               Manifiesto JSON + Master Slate
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -241,8 +241,8 @@ export function ExportCenterClient({
           role="alert"
           className={`rounded-lg border p-3.5 text-sm ${
             feedback.type === "error"
-              ? "border-red-500/40 bg-red-500/10 text-red-200"
-              : "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+              ? "border-red-600/35 bg-red-50 text-red-800"
+              : "border-[#1E9E6A]/40 bg-[#1E9E6A]/10 text-[#126B47]"
           }`}
         >
           {feedback.message}
@@ -284,7 +284,7 @@ export function ExportCenterClient({
                       isSelected
                         ? "border-primary bg-primary/10"
                         : ep.isExportable
-                          ? "border-emerald-500/30 bg-background/50 hover:border-emerald-500/60"
+                          ? "border-[#1E9E6A]/30 bg-background/50 hover:border-[#1E9E6A]/60"
                           : "border-border bg-background/30 opacity-80 hover:opacity-100"
                     }`}
                   >
@@ -331,7 +331,7 @@ export function ExportCenterClient({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <CardTitle className="flex items-center gap-2 text-base">
-                    <Layers className="h-4 w-4 text-indigo-400" />
+                    <Layers className="h-4 w-4 text-[#FF6B2B]" />
                     2. Mesa de Ensamble · EP #{selectedEpisode.episode.number}
                   </CardTitle>
                   <CardDescription>
@@ -347,7 +347,7 @@ export function ExportCenterClient({
                       ? ` / obj. ${formatDuration(selectedEpisode.episode.target_duration_sec)}`
                       : ""}
                   </Badge>
-                  <Badge variant="outline" className="text-amber-300">
+                  <Badge variant="outline" className="text-[#B84312]">
                     <Coins className="mr-1 h-3 w-3" />$
                     {selectedEpisode.totalEpisodeAiCostUsd.toFixed(4)}
                   </Badge>
@@ -357,12 +357,12 @@ export function ExportCenterClient({
 
             <CardContent className="space-y-4">
               {!selectedEpisode.isExportable && (
-                <div className="flex flex-col justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-200 sm:flex-row sm:items-center">
+                <div className="flex flex-col justify-between gap-3 rounded-lg border border-[#FF6B2B]/40 bg-[#FF6B2B]/10 p-4 text-xs text-[#9A3412] sm:flex-row sm:items-center">
                   <div>
                     <p className="font-semibold">
                       Episodio bloqueado por Puertas de Calidad (FR-022)
                     </p>
-                    <p className="mt-0.5 text-amber-200/85">
+                    <p className="mt-0.5 text-[#9A3412]/85">
                       Estado actual:{" "}
                       <code className="font-mono">
                         {selectedEpisode.episode.status}
@@ -386,12 +386,12 @@ export function ExportCenterClient({
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background/50 p-3 text-xs">
                 <span className="text-muted-foreground">Guion maestro:</span>
                 {selectedEpisode.approvedScript ? (
-                  <span className="font-mono text-emerald-300">
+                  <span className="font-mono text-[#126B47]">
                     v{selectedEpisode.approvedScript.versionNumber} ·{" "}
                     {selectedEpisode.approvedScript.title} (APPROVED ✓)
                   </span>
                 ) : (
-                  <span className="text-amber-300">
+                  <span className="text-[#B84312]">
                     Sin versión de guion aprobada
                   </span>
                 )}
@@ -432,7 +432,7 @@ export function ExportCenterClient({
 
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                       <span className="inline-flex items-center gap-1">
-                        <Sparkles className="h-3 w-3 text-indigo-400" />
+                        <Sparkles className="h-3 w-3 text-[#FF6B2B]" />
                         Salida oficial:{" "}
                         {item.officialTask ? (
                           <code className="font-mono text-foreground">
@@ -455,7 +455,7 @@ export function ExportCenterClient({
                               className="inline-flex items-center gap-1 rounded border border-border bg-card px-2 py-0.5 font-mono text-[10px]"
                             >
                               {a.name} v{a.versionNumber}
-                              <span className="text-emerald-400">
+                              <span className="text-[#1E9E6A]">
                                 ({lic.license_type || a.status})
                               </span>
                             </span>
@@ -473,7 +473,7 @@ export function ExportCenterClient({
           <Card className="lg:col-span-5">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <Send className="h-4 w-4 text-emerald-400" />
+                <Send className="h-4 w-4 text-[#1E9E6A]" />
                 3. Configurador de Exportación (FR-023)
               </CardTitle>
               <CardDescription>
@@ -484,7 +484,7 @@ export function ExportCenterClient({
 
             <CardContent>
               {!canExport && (
-                <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                <div className="mb-4 rounded-lg border border-[#FF6B2B]/35 bg-[#FF6B2B]/10 p-3 text-xs text-[#9A3412]">
                   Solo los roles <code className="font-mono">EDITOR</code>,{" "}
                   <code className="font-mono">CREATIVE_DIRECTOR</code> y{" "}
                   <code className="font-mono">PRODUCER_ADMIN</code> pueden
@@ -563,7 +563,7 @@ export function ExportCenterClient({
 
                 {/* Compliance Checklist (Sección 16 del PRD) */}
                 <div className="space-y-2.5 rounded-lg border border-border bg-background/50 p-3.5 text-xs">
-                  <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-emerald-300">
+                  <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-[#126B47]">
                     <ShieldCheck className="h-3.5 w-3.5" />
                     Confirmación Humana de Derechos (Sección 16)
                   </p>
@@ -575,7 +575,7 @@ export function ExportCenterClient({
                       onChange={(e) => setRightsConfirmed(e.target.checked)}
                       required
                       disabled={!selectedEpisode.isExportable || isPending}
-                      className="mt-0.5 h-4 w-4 accent-emerald-500"
+                      className="mt-0.5 h-4 w-4 accent-[#1E9E6A]"
                     />
                     <span className="text-muted-foreground leading-relaxed">
                       Confirmo que las{" "}
@@ -594,7 +594,7 @@ export function ExportCenterClient({
                       onChange={(e) => setNoCloningConfirmed(e.target.checked)}
                       required
                       disabled={!selectedEpisode.isExportable || isPending}
-                      className="mt-0.5 h-4 w-4 accent-emerald-500"
+                      className="mt-0.5 h-4 w-4 accent-[#1E9E6A]"
                     />
                     <span className="text-muted-foreground leading-relaxed">
                       Confirmo revisión editorial humana y{" "}
@@ -614,9 +614,9 @@ export function ExportCenterClient({
                           setApproveImmediately(e.target.checked)
                         }
                         disabled={!selectedEpisode.isExportable || isPending}
-                        className="mt-0.5 h-4 w-4 accent-indigo-500"
+                        className="mt-0.5 h-4 w-4 accent-[#FF6B2B]"
                       />
-                      <span className="text-indigo-200 leading-relaxed">
+                      <span className="text-[#132238] leading-relaxed">
                         Aprobar master inmediatamente y marcar episodio como{" "}
                         <code className="font-mono">EXPORTED</code>.
                       </span>
@@ -626,7 +626,7 @@ export function ExportCenterClient({
 
                 <Button
                   type="submit"
-                  className="w-full bg-emerald-600 hover:bg-emerald-500 text-white"
+                  className="w-full bg-[#1E9E6A] hover:bg-[#178257] text-white"
                   disabled={
                     !selectedEpisode.isExportable ||
                     !canExport ||
@@ -657,7 +657,7 @@ export function ExportCenterClient({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Film className="h-4 w-4 text-indigo-400" />
+            <Film className="h-4 w-4 text-[#FF6B2B]" />
             Historial de Exportaciones y Paquetes ({data.exports.length})
           </CardTitle>
           <CardDescription>
@@ -720,7 +720,7 @@ export function ExportCenterClient({
                         <Button
                           type="button"
                           size="sm"
-                          className="bg-emerald-600 hover:bg-emerald-500 text-white"
+                          className="bg-[#1E9E6A] hover:bg-[#178257] text-white"
                           onClick={() => handleApproveMaster(item)}
                           disabled={isPending}
                         >
@@ -792,7 +792,7 @@ export function ExportCenterClient({
           </DialogHeader>
 
           {inspectExport?.signedMasterUrl && (
-            <div className="overflow-hidden rounded-lg border border-border bg-black/50 p-2 flex justify-center">
+            <div className="overflow-hidden rounded-lg border border-border bg-[#132238] p-2 flex justify-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={inspectExport.signedMasterUrl}
@@ -802,7 +802,7 @@ export function ExportCenterClient({
             </div>
           )}
 
-          <pre className="max-h-[420px] overflow-auto rounded-lg border border-border bg-background p-4 font-mono text-[11px] leading-relaxed text-indigo-100">
+          <pre className="max-h-[420px] overflow-auto rounded-lg border border-[#132238]/20 bg-[#132238] p-4 font-mono text-[11px] leading-relaxed text-[#F7F4EE]">
             {inspectExport
               ? JSON.stringify(inspectExport.exportRow.metadata, null, 2)
               : ""}

@@ -1,3 +1,4 @@
+import { recordedGenerationCost } from "@/lib/ai/costs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "@/types/database";
 
@@ -82,7 +83,7 @@ export async function loadOperationalDashboardMetrics(
       supabase
         .from("generation_tasks")
         .select(
-          "id, scene_id, provider, model, status, cost_amount, started_at, completed_at, provider_metadata",
+          "id, scene_id, provider, model, status, cost_currency, actual_cost_amount, estimated_cost_amount, started_at, completed_at, provider_metadata",
         )
         .eq("workspace_id", workspaceId),
       supabase
@@ -157,7 +158,7 @@ export async function loadOperationalDashboardMetrics(
 
   // Costos y latencias de tareas IA
   const totalCostUsd = tasks.reduce(
-    (sum, t) => sum + (Number(t.cost_amount) || 0),
+    (sum, t) => sum + recordedGenerationCost(t),
     0,
   );
   const avgCostPerEpisodeUsd =
@@ -219,7 +220,7 @@ export async function loadOperationalDashboardMetrics(
     if (t.status === "COMPLETED") entry.completedTasks += 1;
     if (t.status === "FAILED") entry.failedTasks += 1;
     if (latencySec !== null) entry.latenciesSec.push(latencySec);
-    entry.totalCostUsd += Number(t.cost_amount) || 0;
+    entry.totalCostUsd += recordedGenerationCost(t);
     providerAgg.set(key, entry);
   }
 

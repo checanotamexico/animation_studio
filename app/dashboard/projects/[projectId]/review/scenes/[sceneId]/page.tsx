@@ -61,7 +61,7 @@ export default async function SceneReviewStationPage({
           EP #{stationData.episode.number}
         </Link>
         <ChevronRight className="h-3.5 w-3.5" />
-        <span className="text-indigo-300">
+        <span className="text-[#C84B14]">
           Escena #{stationData.scene.order_index}
         </span>
       </div>

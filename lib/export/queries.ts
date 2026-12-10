@@ -1,3 +1,4 @@
+import { recordedGenerationCost } from "@/lib/ai/costs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { STUDIO_ASSETS_BUCKET } from "@/lib/domain/metadata";
 import {
@@ -152,7 +153,7 @@ export async function loadExportCenterData(
 
         const allTasks = tasksRes.data ?? [];
         totalEpisodeAiCostUsd = allTasks.reduce(
-          (sum, t) => sum + (Number(t.cost_amount) || 0),
+          (sum, t) => sum + recordedGenerationCost(t),
           0,
         );
 

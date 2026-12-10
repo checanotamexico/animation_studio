@@ -92,7 +92,7 @@ export function UploadAssetDialog({
         {state.error && (
           <div
             role="alert"
-            className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200"
+            className="rounded-lg border border-red-600/35 bg-red-50 p-3 text-sm text-red-800"
           >
             {state.error}
           </div>
@@ -179,8 +179,8 @@ export function UploadAssetDialog({
           {/* Provenance & License (FR-013) */}
           <div className="space-y-3 rounded-lg border border-border bg-background/50 p-4">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-emerald-400" />
-              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
+              <ShieldCheck className="h-4 w-4 text-[#1E9E6A]" />
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#126B47]">
                 Procedencia, Licencia y Consentimiento (FR-013 · Obligatorio)
               </p>
             </div>
@@ -254,7 +254,7 @@ export function UploadAssetDialog({
                 value="true"
                 required
                 disabled={isPending}
-                className="mt-0.5 h-4 w-4 rounded border-input accent-indigo-500"
+                className="mt-0.5 h-4 w-4 rounded border-input accent-[#FF6B2B]"
               />
               <span className="text-muted-foreground leading-relaxed">
                 <strong className="text-foreground">

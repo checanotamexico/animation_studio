@@ -74,7 +74,7 @@ export function CreateEpisodeDialog({
         {state.error && (
           <div
             role="alert"
-            className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200"
+            className="rounded-lg border border-red-600/35 bg-red-50 p-3 text-sm text-red-800"
           >
             {state.error}
           </div>
@@ -139,7 +139,7 @@ export function CreateEpisodeDialog({
 
           <div className="space-y-4 rounded-lg border border-border bg-background/50 p-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#C84B14]">
                 Brief Creativo (FR-006)
               </p>
               <p className="text-xs text-muted-foreground">

@@ -75,7 +75,7 @@ export function CreateCharacterDialog({
         {state.error && (
           <div
             role="alert"
-            className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200"
+            className="rounded-lg border border-red-600/35 bg-red-50 p-3 text-sm text-red-800"
           >
             {state.error}
           </div>
@@ -98,7 +98,7 @@ export function CreateCharacterDialog({
           </div>
 
           <div className="space-y-3 rounded-lg border border-border bg-background/50 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#C84B14]">
               Rasgos Bloqueados (locked_traits)
             </p>
 
@@ -149,7 +149,7 @@ export function CreateCharacterDialog({
           </div>
 
           <div className="space-y-3 rounded-lg border border-border bg-background/50 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-sky-300">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#132238]">
               Configuración de Voz (voice_config)
             </p>
 

@@ -259,14 +259,14 @@ export function ScriptEditorTab({
 
         <CardContent className="space-y-4">
           {isLocked && selectedScript && (
-            <div className="flex items-start gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+            <div className="flex items-start gap-2.5 rounded-lg border border-[#1E9E6A]/30 bg-[#1E9E6A]/10 p-3 text-xs text-[#126B47]">
               <Lock className="mt-0.5 h-4 w-4 shrink-0" />
               <div>
                 <p className="font-semibold">
                   Versión v{selectedScript.version_number} bloqueada (
                   {selectedScript.status})
                 </p>
-                <p className="mt-0.5 text-emerald-200/80">
+                <p className="mt-0.5 text-[#126B47]/80">
                   Por regla FR-011 no se puede sobrescribir una versión aprobada
                   u obsoleta. Edita el texto si deseas derivar cambios y haz
                   clic en{" "}
@@ -284,8 +284,8 @@ export function ScriptEditorTab({
               role="alert"
               className={`rounded-lg border p-3 text-sm ${
                 feedback.type === "error"
-                  ? "border-red-500/40 bg-red-500/10 text-red-200"
-                  : "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+                  ? "border-red-600/35 bg-red-50 text-red-800"
+                  : "border-[#1E9E6A]/40 bg-[#1E9E6A]/10 text-[#126B47]"
               }`}
             >
               {feedback.message}
@@ -375,7 +375,7 @@ export function ScriptEditorTab({
                   <Button
                     type="button"
                     variant="default"
-                    className="bg-emerald-600 hover:bg-emerald-500 text-white"
+                    className="bg-[#1E9E6A] hover:bg-[#178257] text-white"
                     onClick={handleApproveVersion}
                     disabled={!canApprove || isPending}
                     title={
@@ -397,7 +397,7 @@ export function ScriptEditorTab({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <History className="h-4 w-4 text-indigo-400" />
+            <History className="h-4 w-4 text-[#FF6B2B]" />
             Historial de Versiones ({scripts.length})
           </CardTitle>
           <CardDescription>
@@ -430,7 +430,7 @@ export function ScriptEditorTab({
                       <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold">
                         v{sc.version_number}
                         {sc.status === "APPROVED" && (
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[#1E9E6A]" />
                         )}
                       </span>
                       <Badge

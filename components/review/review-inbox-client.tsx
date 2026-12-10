@@ -102,7 +102,7 @@ export function ReviewInboxClient({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold text-amber-400">
+            <p className="text-2xl font-bold text-[#FF6B2B]">
               {inReviewScenesCount}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -134,7 +134,7 @@ export function ReviewInboxClient({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold text-indigo-400">
+            <p className="text-2xl font-bold text-[#FF6B2B]">
               {data.inReviewAssets.length}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -145,7 +145,7 @@ export function ReviewInboxClient({
 
         <Card
           className={
-            data.openCriticalTotal > 0 ? "border-red-500/40" : undefined
+            data.openCriticalTotal > 0 ? "border-red-600/35" : undefined
           }
         >
           <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -155,8 +155,8 @@ export function ReviewInboxClient({
             <AlertOctagon
               className={`h-4 w-4 ${
                 data.openCriticalTotal > 0
-                  ? "text-red-400"
-                  : "text-emerald-400"
+                  ? "text-red-600"
+                  : "text-[#1E9E6A]"
               }`}
             />
           </CardHeader>
@@ -164,8 +164,8 @@ export function ReviewInboxClient({
             <p
               className={`text-2xl font-bold ${
                 data.openCriticalTotal > 0
-                  ? "text-red-400"
-                  : "text-emerald-400"
+                  ? "text-red-600"
+                  : "text-[#1E9E6A]"
               }`}
             >
               {data.openCriticalTotal}
@@ -184,7 +184,7 @@ export function ReviewInboxClient({
           onClick={() => setActiveTab("scenes")}
           className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${
             activeTab === "scenes"
-              ? "bg-primary/15 text-indigo-200 ring-1 ring-primary/35"
+              ? "bg-primary/15 text-[#132238] ring-1 ring-primary/35"
               : "text-muted-foreground hover:bg-accent hover:text-foreground"
           }`}
         >
@@ -200,7 +200,7 @@ export function ReviewInboxClient({
           onClick={() => setActiveTab("assets")}
           className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${
             activeTab === "assets"
-              ? "bg-primary/15 text-indigo-200 ring-1 ring-primary/35"
+              ? "bg-primary/15 text-[#132238] ring-1 ring-primary/35"
               : "text-muted-foreground hover:bg-accent hover:text-foreground"
           }`}
         >
@@ -232,7 +232,7 @@ export function ReviewInboxClient({
                   onClick={() => setStatusFilter(opt.id)}
                   className={`rounded-md border px-2.5 py-1 font-mono text-[11px] transition-colors cursor-pointer ${
                     statusFilter === opt.id
-                      ? "border-primary bg-primary/15 text-indigo-200"
+                      ? "border-primary bg-primary/15 text-[#132238]"
                       : "border-border text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -263,7 +263,7 @@ export function ReviewInboxClient({
                 onClick={() => setOnlyCritical((v) => !v)}
                 className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors cursor-pointer ${
                   onlyCritical
-                    ? "border-red-500/60 bg-red-500/15 text-red-200"
+                    ? "border-red-600/50 bg-red-50 text-red-800"
                     : "border-border text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -276,7 +276,7 @@ export function ReviewInboxClient({
           {filteredScenes.length === 0 ? (
             <Card>
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
-                <CheckCircle2 className="mb-3 h-8 w-8 text-emerald-400" />
+                <CheckCircle2 className="mb-3 h-8 w-8 text-[#1E9E6A]" />
                 <p className="text-sm font-medium">
                   No hay escenas que coincidan con este filtro
                 </p>
@@ -330,7 +330,7 @@ export function ReviewInboxClient({
 
                     <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
                       <span className="inline-flex items-center gap-1">
-                        <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
+                        <Sparkles className="h-3.5 w-3.5 text-[#FF6B2B]" />
                         {item.completedTasksCount} salida(s) completada(s) /{" "}
                         {item.totalTasksCount} intento(s)
                       </span>
@@ -370,7 +370,7 @@ export function ReviewInboxClient({
           {data.inReviewAssets.length === 0 ? (
             <Card>
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
-                <Box className="mb-3 h-8 w-8 text-emerald-400" />
+                <Box className="mb-3 h-8 w-8 text-[#1E9E6A]" />
                 <p className="text-sm font-medium">
                   Sin activos pendientes en estado IN_REVIEW
                 </p>
