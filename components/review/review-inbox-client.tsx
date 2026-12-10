@@ -248,7 +248,7 @@ export function ReviewInboxClient({
             <div className="flex flex-wrap items-center gap-2">
               <div className="w-56">
                 <Select value={episodeFilter} onValueChange={setEpisodeFilter}>
-                  <SelectTrigger className="h-8 text-xs">
+                  <SelectTrigger aria-label="Filtrar por episodio" className="h-8 text-xs">
                     <SelectValue placeholder="Filtrar por episodio" />
                   </SelectTrigger>
                   <SelectContent>
