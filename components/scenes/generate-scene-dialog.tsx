@@ -352,7 +352,7 @@ export function GenerateSceneDialog({
                   }
                   disabled={isPending}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Tipo de generación">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -379,7 +379,7 @@ export function GenerateSceneDialog({
                   onValueChange={handleProviderChange}
                   disabled={isPending}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Proveedor IA">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -406,7 +406,7 @@ export function GenerateSceneDialog({
                   onValueChange={setModel}
                   disabled={isPending}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Modelo">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -426,7 +426,7 @@ export function GenerateSceneDialog({
                   onValueChange={handleTemplateChange}
                   disabled={isPending}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Plantilla de Prompt (opcional)">
                     <SelectValue placeholder="Sin plantilla" />
                   </SelectTrigger>
                   <SelectContent>
